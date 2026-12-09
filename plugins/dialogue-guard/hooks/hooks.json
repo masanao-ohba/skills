@@ -1,0 +1,27 @@
+{
+  "description": "dialogue-guard: assess each completed response, and warn or lock when the agent keeps failing to make progress.",
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/dialogue_guard.py\" stop-hook",
+            "timeout": 90
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/dialogue_guard.py\" prompt-hook",
+            "timeout": 90
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -4,16 +4,19 @@
 [![Claude Code plugins](https://img.shields.io/badge/Claude%20Code-plugin%20marketplace-d97757)](https://code.claude.com/docs/en/plugins)
 [![skills.sh](https://img.shields.io/badge/skills.sh-compatible-black)](https://skills.sh)
 ![dialogue](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmasanao-ohba%2Fskills%2Fmain%2Fskills%2Fdialogue%2F.claude-plugin%2Fplugin.json&query=%24.version&label=dialogue&color=blue)
+![dialogue-guard](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmasanao-ohba%2Fskills%2Fmain%2Fplugins%2Fdialogue-guard%2F.claude-plugin%2Fplugin.json&query=%24.version&label=dialogue--guard&color=blue)
 
 Plugins for [Claude Code](https://code.claude.com) that make the conversation between a coding agent
 and its user go better: the agent works out what you are actually after, and hands you a
-decision in a form you can make on the spot.
+decision in a form you can make on the spot. An optional guard stops a session that keeps going
+in circles.
 
 Each purpose is a separate plugin, so installing one never brings in another.
 
 | Plugin | What you get |
 |---|---|
 | [`dialogue`](#dialogue) | Two skills, `align` and `ask`, that shape how the agent replies and how it asks you to decide. Works in any agent that reads skills. |
+| [`dialogue-guard`](#dialogue-guard) | Hooks that assess every completed response and lock a session that keeps failing to make progress. **Costs usage and can block prompts.** Claude Code only. |
 
 ## Quick start
 
@@ -42,7 +45,8 @@ npx skills@latest add masanao-ohba/skills --skill align --skill ask
 ```
 
 This copies the skills into your project as files you own. To update, run
-`npx skills@latest update`.
+`npx skills@latest update`. skills.sh carries skills only, so `dialogue-guard` is not available
+this way.
 
 Pick one route. Installing through both Claude Code and skills.sh gives you every skill twice.
 
@@ -59,6 +63,25 @@ To remove, run `claude plugin uninstall dialogue`.
 
 </details>
 
+## dialogue-guard
+
+> [!WARNING]
+> This plugin **costs usage** (one extra `claude -p` call after every completed response,
+> default model `opus`), **can block you** (a session that keeps failing is locked for 20
+> minutes) and **keeps short excerpts of your conversation** in a local log. It does nothing
+> until you turn on its one option. Read [its README](./plugins/dialogue-guard/README.md) first.
+
+An independent assessor judges whether each completed response moved your task forward. When
+the same unresolved problem keeps recurring, the guard first warns you and the agent, then
+locks the session so that you stop spending time and tokens on a loop. Claude Code on macOS or
+Linux only.
+
+```bash
+claude plugin install dialogue-guard@masanao-ohba --config accept_cost_and_lock=true
+```
+
+It is never installed along with `dialogue`; it is always this separate, deliberate step.
+
 ## Repository layout
 
 <details>
@@ -68,6 +91,8 @@ To remove, run `claude plugin uninstall dialogue`.
 .claude-plugin/marketplace.json              the plugins this repository offers
 skills/<plugin>/.claude-plugin/plugin.json   what that skills plugin ships
 skills/<plugin>/<skill>/SKILL.md             one skill
+plugins/<plugin>/                            a plugin that is not a set of skills (hooks)
+tests/                                       tests of the plugins that have code; not shipped
 ```
 
 The rules the repository keeps to are in [CLAUDE.md](./CLAUDE.md).

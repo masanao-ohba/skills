@@ -1,0 +1,35 @@
+{
+  "enabled": true,
+  "exclude_entrypoints": [
+    "sdk-cli"
+  ],
+  "exclude_prompt_prefixes": [
+    "<task-notification>"
+  ],
+  "model": "opus",
+  "weights": {
+    "advanced": -1,
+    "stalled": 1,
+    "looping": 4,
+    "resolved": -4,
+    "interrupt": 1,
+    "object_dropped": 0
+  },
+  "lock_release_factor": 0.3333,
+  "thresholds": {
+    "warn": 10,
+    "lock": 22
+  },
+  "continuous": {
+    "gap_minutes": 30,
+    "warn_hours": 2
+  },
+  "lock_minutes": 20,
+  "idle_reset_hours": 3,
+  "project_multipliers": {
+    "default": 1.5
+  },
+  "on_stage_change": "",
+  "assessor_timeout_sec": 45,
+  "progress_context_events": 30
+}

@@ -11,6 +11,13 @@
       "description": "Skills for running the dialogue between an agent and its user: grasping what the user is after and moving toward it together, and handing a decision to the user so it can be made on the spot.",
       "category": "productivity",
       "keywords": ["skills", "dialogue", "alignment", "questions", "decisions"]
+    },
+    {
+      "name": "dialogue-guard",
+      "source": "./plugins/dialogue-guard",
+      "description": "Claude Code only. Assesses every completed response with an extra `claude -p` call (billed to your usage) and blocks the session's prompts for a while when the agent keeps failing to make progress. Install only if you want that.",
+      "category": "productivity",
+      "keywords": ["hooks", "dialogue", "guard", "progress"]
     }
   ]
 }
