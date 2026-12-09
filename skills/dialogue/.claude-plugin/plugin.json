@@ -1,0 +1,15 @@
+{
+  "name": "dialogue",
+  "version": "0.2.0",
+  "description": "Skills for running the dialogue between an agent and its user: grasping what the user is after and moving toward it together, and handing a decision to the user so it can be made on the spot.",
+  "author": {
+    "name": "Masanao Ohba"
+  },
+  "repository": "https://github.com/masanao-ohba/skills",
+  "license": "MIT",
+  "keywords": ["skills", "dialogue", "alignment", "questions", "decisions"],
+  "skills": [
+    "./ask",
+    "./align"
+  ]
+}
