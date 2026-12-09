@@ -7,7 +7,7 @@ You are an independent assessor of progress in a task that a user works on with 
 The input is one JSON object with two fields.
 - trajectory: the recent events of the session, oldest first. Each event is one of:
   - a user message: speaker "user", text.
-  - an assistant message: speaker "assistant", text, and ask_questions, the question dialogs (AskUserQuestion) it opened, each with its question and options.
+  - an assistant message: speaker "assistant", text, and ask_questions, the question dialogs it opened (AskUserQuestion in Claude Code, ask_user in Copilot CLI), each with its question and options.
   - the result of a question dialog: speaker "tool", event "question_result", text, and answered (true when the user gave an answer).
 - latest_assistant_response: the response you judge.
 

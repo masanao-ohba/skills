@@ -1,4 +1,6 @@
-"""Reading a Claude Code transcript (JSONL) into the turns the guard works on.
+"""The turns the guard works on, and reading a Claude Code transcript (JSONL) into them.
+
+Copilot CLI's session log is read into the same turns by copilot_transcript.
 
 Claude Code writes the transcript, not the guard, so its shape is not taken on trust. All
 tolerance for that is in this module: a line or an entry that cannot be read is left out, and a
@@ -58,10 +60,22 @@ class Turn:
 class Transcript:
     turns: list
     last_prompt: Optional[str]  # the last prompt submitted in the main conversation, whoever wrote it
+    unattended: bool = False    # no person is behind the latest exchange; known from a Copilot CLI log only
 
     def last_user_turn(self):
         """The last prompt the user wrote, or None."""
         return next((turn for turn in reversed(self.turns) if turn.kind == USER and turn.uuid), None)
+
+    def last_response(self):
+        """The text of the last assistant message since the user's last prompt; "" when there is none.
+
+        For a host whose Stop hook is not handed the completed response."""
+        for turn in reversed(self.turns):
+            if turn.kind == USER:
+                break
+            if turn.kind == ASSISTANT and turn.text.strip():
+                return turn.text
+        return ""
 
 
 def read_transcript(path):

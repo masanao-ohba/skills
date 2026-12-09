@@ -1,7 +1,7 @@
 {
   "name": "dialogue-guard",
-  "version": "0.3.0",
-  "description": "Claude Code only. Assesses every completed response with an extra `claude -p` call (billed to your usage) and blocks the session's prompts for a while when the agent keeps failing to make progress. Install only if you want that.",
+  "version": "0.4.0",
+  "description": "For Claude Code and GitHub Copilot CLI. Assesses every completed response with an extra `claude -p` or `copilot -p` call (billed to your usage) and blocks the session's prompts for a while when the agent keeps failing to make progress. Install only if you want that.",
   "author": {
     "name": "Masanao Ohba"
   },
@@ -12,7 +12,7 @@
     "accept_cost_and_lock": {
       "type": "boolean",
       "title": "Accept usage cost and session locks",
-      "description": "dialogue-guard runs an extra 'claude -p' call (default model opus) after every completed response, billed to your Claude usage, and can block a session's prompts for 20 minutes, with no release from inside the session. Turn this on to activate it. While it is off, the guard does nothing.",
+      "description": "dialogue-guard runs an extra 'claude -p' call (default model opus) after every completed response, billed to your Claude usage, and can block a session's prompts for 20 minutes, with no release from inside the session. Turn this on to activate it. While it is off, the guard does nothing. (GitHub Copilot CLI does not read this option: there the guard is activated in its config.json, see the README.)",
       "required": true,
       "default": false
     }

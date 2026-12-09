@@ -1,15 +1,23 @@
 """Everything the guard says: to the user on screen, and to the agent in its context."""
 import math
 
+from . import files, host
 from .stage import WARN
 
 INBOX_PREVIEW_CHARS = 120  # how much of each inbox message the user's screen shows
 
-INACTIVE_NOTICE = ("[dialogue-guard] Installed but inactive: it does nothing until you accept its usage cost and "
-                   "session locks. To activate it, run /plugin configure dialogue-guard@masanao-ohba and turn on "
-                   "'Accept usage cost and session locks'. This notice is shown once.")
+HOW_TO_CONSENT = {
+    host.CLAUDE: "run /plugin configure dialogue-guard@masanao-ohba and turn on 'Accept usage cost and session locks'",
+    host.COPILOT: f'write {{"accept_cost_and_lock": true}} in {files.CONFIG_PATH}',
+}
 
 WHAT_COUNTS = "a promise, an apology, or an explanation of the failure does not count."
+
+
+def inactive_notice():
+    """Shown at the first prompt while the user has not accepted the usage cost and the locks."""
+    return ("[dialogue-guard] Installed but inactive: it does nothing until you accept its usage cost and "
+            f"session locks. To activate it, {HOW_TO_CONSENT[host.HOST]}. This notice is shown once.")
 
 
 def not_running(problem):

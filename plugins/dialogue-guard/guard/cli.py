@@ -4,7 +4,7 @@ import json
 import sys
 from dataclasses import asdict
 
-from . import events, files, messages
+from . import events, files, host, messages
 from .sessions import Standing, open_sessions, read_sessions
 from .settings import SettingsError, load_settings
 
@@ -145,6 +145,8 @@ def _reset(options):
 
 
 def _config(options):
-    settings = load_settings()
+    values = asdict(load_settings())
+    if host.HOST != host.COPILOT:
+        del values["accept_cost_and_lock"]  # not a key of config.json here: consent is the plugin's option
     print(f"# {files.CONFIG_PATH}")
-    print(json.dumps(asdict(settings), ensure_ascii=False, indent=2))
+    print(json.dumps(values, ensure_ascii=False, indent=2))

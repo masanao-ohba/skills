@@ -2,11 +2,11 @@
 
 ![version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmasanao-ohba%2Fskills%2Fmain%2Fplugins%2Fdialogue-guard%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](../../LICENSE)
-![Claude Code only](https://img.shields.io/badge/Claude%20Code-only-d97757)
+![Claude Code | Copilot CLI](https://img.shields.io/badge/Claude%20Code%20%7C%20Copilot%20CLI-supported-d97757)
 ![macOS | Linux](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)
 ![Python: standard library only](https://img.shields.io/badge/python-standard%20library%20only-3776ab)
 
-Stops a Claude Code session that keeps going in circles. An independent assessor judges whether
+Stops a Claude Code or GitHub Copilot CLI session that keeps going in circles. An independent assessor judges whether
 each completed response moved your task forward; when the same unresolved problem keeps
 recurring, the guard warns you and the agent, and then locks the session.
 
@@ -14,19 +14,28 @@ recurring, the guard warns you and the agent, and then locks the session.
 > **Read this before installing.** The plugin does three things you must want:
 >
 > - **It costs usage and a little time.** After every completed response in an interactive
->   session it runs one extra `claude -p` call (default model `opus`). That call counts against
->   your Claude usage like any other, and the response is not finished until the call returns:
->   usually a few seconds, at most `assessor_timeout_sec` (default 45).
+>   session it runs one extra call of the CLI you are in: `claude -p` (default model `opus`) under
+>   Claude Code, `copilot -p` (default model `auto`) under Copilot CLI. That call counts against
+>   your Claude usage or your Copilot AI credits like any other, and the response is not finished
+>   until the call returns: usually a few seconds under Claude Code and around ten under Copilot
+>   CLI, at most `assessor_timeout_sec` (default 45).
 > - **It can block you.** When the agent repeatedly fails to make progress, every prompt in that
 >   session is blocked for `lock_minutes` (default 20). A lock is not released from inside the
 >   session: you wait, or you start a new session.
 > - **It keeps excerpts of your conversation.** Its log on your disk quotes the start of each
 >   assessed prompt and response. Nothing is sent anywhere except to the assessor's `claude -p`
->   call.
+>   or `copilot -p` call.
 >
-> **It does nothing until you accept this**, by turning on its one option.
+> **It does nothing until you accept this**: by turning on its one option under Claude Code, by
+> writing one setting under Copilot CLI.
 
 ## Install
+
+The guard runs under the CLI you install it in, and has that CLI judge the responses: Claude
+under Claude Code, Copilot under Copilot CLI. Installed in both, it works in each on its own, with
+separate settings, scores and logs.
+
+### Claude Code
 
 ```bash
 claude plugin marketplace add masanao-ohba/skills
@@ -38,14 +47,39 @@ install without it, the hooks assess nothing, bill nothing and block nothing, an
 prompt shows a notice that the guard is inactive (once; again if the option is turned off later).
 Turn it on afterwards with `/plugin configure dialogue-guard@masanao-ohba`.
 
-**Requirements**
+### GitHub Copilot CLI
 
-- Claude Code, with `claude` on `PATH` (the assessor runs `claude -p`).
+```bash
+copilot plugin marketplace add masanao-ohba/skills
+copilot plugin install dialogue-guard@masanao-ohba
+```
+
+Copilot CLI does not pass a plugin's options to it, so your consent is a setting you write
+yourself, in `~/.copilot/dialogue-guard/config.json`:
+
+```json
+{
+  "accept_cost_and_lock": true
+}
+```
+
+Until that key is `true` the hooks assess nothing, bill nothing and block nothing, and the reply
+to your first prompt starts with a notice that the guard is inactive (once; again if the key is
+turned off later).
+
+### Requirements
+
+- Claude Code with `claude` on `PATH`, or Copilot CLI with `copilot` on `PATH`: the assessor runs
+  `claude -p` or `copilot -p`.
 - `python3` on `PATH`. Standard library only; nothing to install.
 - macOS or Linux. The state lock uses `fcntl`, which Windows does not have.
+- Under Copilot CLI, a sign-in that a second `copilot` process finds without your settings: the
+  system keychain, or a token in `COPILOT_GITHUB_TOKEN`, `GH_TOKEN` or `GITHUB_TOKEN`. The
+  assessor runs with an empty `COPILOT_HOME` of its own.
 
 The plugin registers its two hooks itself. Do not also register `dialogue_guard.py` by hand in
-`settings.json`: with both in place every response is assessed, and billed, twice.
+`settings.json` or in a hooks file: with both in place every response is assessed, and billed,
+twice.
 
 ## What you will see
 
@@ -66,6 +100,10 @@ This session accepts no prompts until the time has passed. To continue now, star
 ```
 
 A long session without a break (2 hours by default) also gets a warning. Time alone never locks.
+
+Copilot CLI gives a hook no line of its own on your screen. There the guard hands each line that
+is meant for you to the agent, which shows it at the start of its reply; a refused prompt is the
+exception, which Copilot CLI shows itself.
 
 ## What it judges
 
@@ -93,15 +131,17 @@ Positive scores are multiplied by 1.5 by default. A warning comes at 10 points o
 
 ## Turning it off
 
-| To | Do |
-|---|---|
-| pause it | set `"enabled": false` in `~/.claude/dialogue-guard/config.json` |
-| withdraw consent | turn the option off with `/plugin configure dialogue-guard@masanao-ohba` |
-| remove it | `claude plugin uninstall dialogue-guard` |
-| update it | `/plugin marketplace update masanao-ohba`, then `/reload-plugins` (or a new session) |
+| To | Claude Code | Copilot CLI |
+|---|---|---|
+| pause it | set `"enabled": false` in `~/.claude/dialogue-guard/config.json` | the same key in `~/.copilot/dialogue-guard/config.json` |
+| withdraw consent | turn the option off with `/plugin configure dialogue-guard@masanao-ohba` | set `"accept_cost_and_lock": false`, or remove the key |
+| remove it | `claude plugin uninstall dialogue-guard` | `copilot plugin uninstall dialogue-guard` |
+| update it | `/plugin marketplace update masanao-ohba`, then `/reload-plugins` (or a new session) | `copilot plugin update dialogue-guard` |
 
-The option you accepted is kept across updates. Uninstalling removes it, so a later reinstall
-starts inactive again. The files in `~/.claude/dialogue-guard/` are not removed by an uninstall.
+Under Claude Code the option you accepted is kept across updates. Uninstalling removes it, so a
+later reinstall starts inactive again. Under Copilot CLI your consent is in `config.json`, which an
+uninstall does not remove: delete the key if you uninstall for good. The files in
+`~/.claude/dialogue-guard/` and `~/.copilot/dialogue-guard/` are not removed by an uninstall.
 
 ### In an emergency: `reset`
 
@@ -114,12 +154,18 @@ terminal gives every session a fresh state, which also ends every lock:
 python3 ~/.claude/plugins/cache/masanao-ohba/dialogue-guard/<version>/dialogue_guard.py reset
 ```
 
+Under Copilot CLI the script is in the plugin's directory below `~/.copilot/installed-plugins/`
+(`find ~/.copilot/installed-plugins -name dialogue_guard.py` prints it). Each copy resets the
+sessions of the CLI it is installed for.
+
 The event log is kept and the reset is logged. Nothing in the guard calls `reset`.
 
 ## Configuration
 
-`~/.claude/dialogue-guard/config.json` is not created for you. Write only the keys you change;
-they are laid over the defaults. For example, a cheaper assessor and a shorter lock:
+`config.json` is not created for you. It is `~/.claude/dialogue-guard/config.json` under Claude Code
+and `~/.copilot/dialogue-guard/config.json` under Copilot CLI; each CLI reads only its own. Write
+only the keys you change; they are laid over the defaults. For example, under Claude Code, a
+cheaper assessor and a shorter lock:
 
 ```json
 {
@@ -136,8 +182,9 @@ not run and says so at every prompt.
 
 | key | default | meaning |
 |---|---|---|
+| `accept_cost_and_lock` | `false` | Copilot CLI only: your consent. Under Claude Code the key does not exist; consent is the plugin's option |
 | `enabled` | `true` | `false` pauses the guard |
-| `model` | `"opus"` | the assessor's model, as `claude --model` takes it |
+| `model` | `"opus"`; `"auto"` under Copilot CLI | the assessor's model, as `claude --model` or `copilot --model` takes it |
 | `assessor_timeout_sec` | `45` | how long one assessment may take |
 | `progress_context_events` | `30` | how many recent events the assessor is shown |
 | `weights` | see the table above | score change per label; `object_dropped` is `0` (recorded only) |
@@ -148,11 +195,11 @@ not run and says so at every prompt.
 | `continuous.gap_minutes` | `30` | a pause longer than this starts a new continuous run |
 | `continuous.warn_hours` | `2` | a continuous run this long is warned |
 | `idle_reset_hours` | `3` | a session idle this long starts over |
-| `exclude_entrypoints` | `["sdk-cli"]` | `CLAUDE_CODE_ENTRYPOINT` values of sessions nobody operates |
+| `exclude_entrypoints` | `["sdk-cli"]` | Claude Code only: `CLAUDE_CODE_ENTRYPOINT` values of sessions nobody operates |
 | `exclude_prompt_prefixes` | `["<task-notification>"]` | what a prompt starts with when you did not write it |
 | `on_stage_change` | `""` | shell command that receives each stage event as JSON on stdin |
 
-`dialogue_guard.py config` prints the effective settings.
+`dialogue_guard.py config` prints the path of the `config.json` it reads and the effective settings.
 
 </details>
 
@@ -176,11 +223,14 @@ Stop ─────────────► stop-hook ──── assess la
 - **Sessions no user operates.** When `CLAUDE_CODE_ENTRYPOINT` is listed in `exclude_entrypoints`
   (default `["sdk-cli"]`: `claude -p`, including runs that scripts start from inside an
   interactive session), both hooks return before touching state. Such sessions are not assessed,
-  do not extend continuous time, receive no warning, and do not consume the inbox.
+  do not extend continuous time, receive no warning, and do not consume the inbox. Under Copilot
+  CLI a `copilot -p` run is recognised from its session log once the run has started: its
+  responses are not assessed, but its prompt goes through the prompt hook like any other.
 - **Prompts the user did not write.** A prompt starting with one of `exclude_prompt_prefixes`
   (default `["<task-notification>"]`, the completion notice of a background agent or command)
   passes through the prompt-hook untouched, even during a lock. The stop-hook skips the
-  exchange such a prompt started.
+  exchange such a prompt started. Under Copilot CLI the session log marks the prompts Copilot
+  submits itself (an autopilot continuation, for one), and the stop-hook skips their exchanges.
 
 </details>
 
@@ -188,8 +238,10 @@ Stop ─────────────► stop-hook ──── assess la
 <summary><b>Assessment in detail</b></summary>
 
 The assessor receives an ordered trajectory of up to `progress_context_events` recent events
-(default 30) — user and assistant messages, `AskUserQuestion` content, and question-tool
-results — plus the latest completed agent response from the `Stop` hook. It decides whether the
+(default 30) — user and assistant messages, the content of question dialogs (`AskUserQuestion`,
+or Copilot CLI's `ask_user`), and their results — plus the latest completed agent response.
+Claude Code hands that response to the `Stop` hook; under Copilot CLI it is read from the session
+log. It decides whether the
 exchange advanced the user's pending task, failed once, repeated an unresolved failure, resolved
 a previous failure, or lacks enough visible evidence.
 
@@ -213,7 +265,11 @@ a previous failure, or lacks enough visible evidence.
   by default; raise `weights.object_dropped` to score it.
 
 The assessor runs `claude -p` with `--setting-sources ""`, no tools or MCP, and
-`DIALOGUE_GUARD_INNER=1` so that nested hooks exit immediately. The state lock is not held while
+`DIALOGUE_GUARD_INNER=1` so that nested hooks exit immediately. Under Copilot CLI it runs
+`copilot -p` with no tools, plugins, custom instructions or built-in MCP servers, in an empty
+directory and with a `COPILOT_HOME` of its own that is deleted afterwards, so the run loads none
+of your settings and does not appear among your sessions. Copilot CLI's own system prompt cannot
+be replaced, so the assessor's instructions travel in the prompt, after it. The state lock is not held while
 it runs, so other sessions' hooks do not wait for it. `assessor_prompt.txt` is its system prompt.
 
 </details>
@@ -246,8 +302,9 @@ and the recent window is cleared. If the score is then still at `thresholds.lock
 <details>
 <summary><b>Files and the event log</b></summary>
 
-State lives in `~/.claude/dialogue-guard/` (under `CLAUDE_CONFIG_DIR` when that is set;
-`DIALOGUE_GUARD_DIR` overrides both). It is not removed when the plugin is uninstalled.
+State lives in `~/.claude/dialogue-guard/` (under `CLAUDE_CONFIG_DIR` when that is set) for Claude
+Code and in `~/.copilot/dialogue-guard/` (under `COPILOT_HOME`) for Copilot CLI;
+`DIALOGUE_GUARD_DIR` overrides both. It is not removed when the plugin is uninstalled.
 
 | path | role |
 |---|---|
@@ -267,8 +324,11 @@ tune `weights` and `thresholds`.
 <details>
 <summary><b>Command line</b></summary>
 
-`dialogue_guard.py` is in the plugin's install directory,
-`~/.claude/plugins/cache/masanao-ohba/dialogue-guard/<version>/`.
+`dialogue_guard.py` is in the plugin's install directory:
+`~/.claude/plugins/cache/masanao-ohba/dialogue-guard/<version>/` under Claude Code, a directory
+below `~/.copilot/installed-plugins/` under Copilot CLI. A copy below Copilot CLI's directory works
+on Copilot CLI's files, any other copy on Claude Code's; `DIALOGUE_GUARD_HOST=claude` or `=copilot`
+names the host outright.
 
 ```
 python3 <install dir>/dialogue_guard.py status [--json] [--session ID]
@@ -293,12 +353,19 @@ the agent's context as written, so let only what you trust write there.
 </details>
 
 <details>
-<summary><b>Compatibility with Claude Code versions</b></summary>
+<summary><b>Compatibility with Claude Code and Copilot CLI versions</b></summary>
 
 The guard reads Claude Code's transcript and a few things Claude Code does not document (the
 `CLAUDE_CODE_ENTRYPOINT` variable, the wording of an interrupted request and of an unanswered
 question dialog). It was last checked against Claude Code 2.1.340; a later version can change
 them, and the guard then assesses less, not more.
+
+Under Copilot CLI it relies on Copilot CLI running a Claude Code plugin's hooks as they are, and
+on things Copilot CLI does not document: the events of its session log (`events.jsonl`), the
+wording that marks a non-interactive run in the system prompt, and the `COPILOT_HOOK_DIR`
+variable, by which a hook knows it runs under Copilot CLI. It was last checked against Copilot CLI
+1.0.121, where a prompt hook can refuse a prompt and add context to it although the hooks
+documentation says otherwise. A later version can change any of this.
 
 </details>
 
@@ -310,16 +377,18 @@ one module per responsibility:
 
 | module | responsibility |
 |---|---|
+| `host` | which CLI runs the guard: Claude Code or Copilot CLI |
 | `files` | where the guard keeps its files; JSON, the state lock, stored times |
 | `events` | `events.jsonl`: every record the guard logs |
-| `settings` | `config.default.json` overlaid with the user's `config.json`, checked |
+| `settings` | `config.default.json`, the host's `config.default.<host>.json` and the user's `config.json`, checked |
 | `stage` | `none` / `warn` / `lock`, decided from a session's standing |
 | `sessions` | `state.json`: each session and its standing (score, stage, lock, activity) |
 | `transcript` | a Claude Code transcript read into turns |
+| `copilot_transcript` | a Copilot CLI session log read into the same turns |
 | `scoring` | what happened → a change of the score |
 | `interruptions` | the user's interruptions, each scored once |
 | `bypass` | when the hooks do nothing |
-| `assessor` | the evidence, and the isolated model's reply to it |
+| `assessor` | the evidence, and the isolated model's reply to it (`claude -p` or `copilot -p`) |
 | `verdict` | whether the reply is believed: the quotes checked |
 | `messages` | everything the guard says to the user and to the agent |
 | `hook_io` | the hook's input from stdin and its answer on stdout |
