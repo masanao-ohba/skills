@@ -1,7 +1,8 @@
 """The settings the guard runs with: config.default.json, overlaid with the user's config.json.
 
 config.default.json is the only place a default is written, and it is also the list of keys that
-exist and the type of each. The user's config.json holds only what the user changes. A file that
+exist and the type of each. A host whose defaults differ has a config.default.<host>.json, which is
+laid over it and may add keys that exist under that host only. The user's config.json holds only what the user changes. A file that
 cannot be read as that (not JSON, an unknown key, a value of the wrong type) raises SettingsError,
 so that a mistyped setting is noticed instead of silently replaced by the default.
 """
@@ -38,7 +39,7 @@ class Continuous:
 @dataclass(frozen=True)
 class Settings:
     enabled: bool
-    exclude_entrypoints: list          # CLAUDE_CODE_ENTRYPOINT values of sessions nobody operates
+    exclude_entrypoints: list          # CLAUDE_CODE_ENTRYPOINT values of sessions nobody operates (Claude Code)
     exclude_prompt_prefixes: list      # what a prompt starts with when the user did not write it
     model: str                         # the assessor's model
     weights: dict                      # label -> score change
@@ -51,11 +52,14 @@ class Settings:
     on_stage_change: str               # shell command that receives each stage event on stdin; "" for none
     assessor_timeout_sec: float
     progress_context_events: int       # how many recent turns the assessor is shown
+    accept_cost_and_lock: bool = False # Copilot CLI only: the user's consent to the usage cost and the locks
 
 
 def load_settings():
     """The effective settings. Raises SettingsError when config.json cannot be used."""
     values = files.read_json(files.DEFAULT_CONFIG_PATH)
+    if os.path.exists(files.HOST_DEFAULT_CONFIG_PATH):
+        values = {**values, **files.read_json(files.HOST_DEFAULT_CONFIG_PATH)}
     if os.path.exists(files.CONFIG_PATH):
         values = _overlay(values, _read_user_config(), where="")
     _check_ranges(values)

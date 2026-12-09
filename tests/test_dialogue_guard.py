@@ -2,8 +2,8 @@
 
     python3 -m unittest discover tests
 
-The hooks are run as Claude Code runs them, as processes, with a stand-in for the `claude`
-command and a data directory of their own. This directory is outside the plugin and does not ship.
+The hooks are run as Claude Code and Copilot CLI run them, as processes, with a stand-in for the
+`claude` and `copilot` commands and a data directory of their own. This directory is outside the plugin and does not ship.
 """
 import json
 import os
@@ -20,6 +20,7 @@ sys.path.insert(0, PLUGIN)
 os.environ["DIALOGUE_GUARD_DIR"] = tempfile.mkdtemp(prefix="dialogue-guard-tests-")
 
 from guard import files, settings as settings_module  # noqa: E402
+from guard.copilot_transcript import read_copilot_transcript  # noqa: E402
 from guard.assessor import Evidence, Message, QuestionResult, Reply, build_evidence  # noqa: E402
 from guard.scoring import apply_assessment  # noqa: E402
 from guard.sessions import Standing  # noqa: E402
@@ -290,6 +291,174 @@ class Hooks(unittest.TestCase):
             file.write('{"nope": 1}')
         for _ in range(2):
             self.assertIn('unknown key "nope"', self.prompt()["systemMessage"])
+
+
+def copilot_event(kind, event_id, **data):
+    return {"type": kind, "id": event_id, "timestamp": "2026-01-01T00:00:00Z", "data": data}
+
+
+class CopilotTranscript(unittest.TestCase):
+    def read(self, events):
+        with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False) as file:
+            file.write("\n".join(event if isinstance(event, str) else json.dumps(event) for event in events))
+        self.addCleanup(os.remove, file.name)
+        return read_copilot_transcript(file.name)
+
+    def test_the_conversation_is_read_out_of_the_session_log(self):
+        transcript = self.read([
+            copilot_event("session.start", "e0", sessionId="s"),
+            copilot_event("user.message", "u1", content="hello"),
+            "not json",
+            copilot_event("user.message", "sub", content="a subagent's task", agentTaskId="t", source="agent-1"),
+            copilot_event("assistant.message", "sa", content="a subagent's answer", parentToolCallId="c0"),
+            copilot_event("assistant.message", "a1", content="which?", toolRequests=[
+                {"toolCallId": "c1", "name": "ask_user", "arguments": {"message": "A or B?", "requestedSchema": {
+                    "properties": {"choice": {"title": "Choice", "enum": ["A", "B"]}}}}},
+                {"toolCallId": "c2", "name": "bash", "arguments": {"command": "ls"}}]),
+            copilot_event("tool.execution_complete", "r2", toolCallId="c2", success=True, result={"content": "x"}),
+            copilot_event("tool.execution_complete", "r1", toolCallId="c1", success=True,
+                          result={"content": "The user is not available"},
+                          toolTelemetry={"properties": {"elicitation_action": "decline"}}),
+            copilot_event("abort", "x1", reason="user initiated"),
+            copilot_event("abort", "x2", reason="remote_command"),
+            copilot_event("assistant.message", "a2", content="done"),
+            {"type": "assistant.message", "data": None},
+        ])
+        self.assertEqual([turn.kind for turn in transcript.turns],
+                         [USER, ASSISTANT, QUESTION_UNANSWERED, INTERRUPT, ASSISTANT, ASSISTANT])
+        question = transcript.turns[1].questions[0]
+        self.assertEqual((question.question, [option.label for option in question.options]), ("A or B?", ["A", "B"]))
+        self.assertEqual((transcript.last_user_turn().uuid, transcript.last_response()), ("u1", "done"))
+        self.assertFalse(transcript.unattended)
+
+    def test_a_session_or_a_prompt_without_a_person_is_unattended(self):
+        typed = copilot_event("user.message", "u1", content="hello")
+        self.assertTrue(self.read([typed, copilot_event(
+            "system.message", "s", content="You are running in non-interactive mode.")]).unattended)
+        self.assertTrue(self.read([typed, copilot_event("user.message", "u2", content="", source="autopilot")]).unattended)
+        self.assertFalse(self.read([typed, copilot_event("system.message", "s", content="You are interactive.")]).unattended)
+
+
+FAKE_COPILOT = """#!/bin/sh
+[ -n "$FAKE_ARGS" ] && printf '%s\\n' "$@" > "$FAKE_ARGS"
+[ -n "$FAKE_FAIL" ] && { echo "Not signed in" >&2; exit 1; }
+printf '%s\\n' "$FAKE_REPLY"
+"""
+
+
+class CopilotHooks(unittest.TestCase):
+    """The same hooks, run as Copilot CLI runs them: consent in config.json, the conversation in
+    Copilot's session log, the completed response not handed over, the answers in Copilot's form."""
+
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        root = self.directory.name
+        os.makedirs(os.path.join(root, "bin"))
+        with open(os.path.join(root, "bin", "copilot"), "w") as file:
+            file.write(FAKE_COPILOT)
+        os.chmod(os.path.join(root, "bin", "copilot"), 0o755)
+        self.data = os.path.join(root, "home", "dialogue-guard")
+        os.makedirs(self.data)
+        self.arguments = os.path.join(root, "arguments.txt")
+        self.environment = {"PATH": os.path.join(root, "bin") + os.pathsep + os.environ["PATH"],
+                            "COPILOT_HOME": os.path.join(root, "home"), "COPILOT_HOOK_DIR": "/plugin/hooks",
+                            "FAKE_ARGS": self.arguments, "FAKE_REPLY": json.dumps({"progress": "advanced"})}
+        self.consent(True)
+        self.exchanges = 0
+
+    def consent(self, given):
+        with open(os.path.join(self.data, "config.json"), "w") as file:
+            json.dump({"accept_cost_and_lock": given}, file)
+
+    def log_path(self, session):
+        return os.path.join(self.environment["COPILOT_HOME"], "session-state", session, "events.jsonl")
+
+    def write_log(self, session, *events):
+        os.makedirs(os.path.dirname(self.log_path(session)), exist_ok=True)
+        with open(self.log_path(session), "a") as file:
+            file.writelines(json.dumps(event) + "\n" for event in events)
+
+    def run_guard(self, command, hook_input=None, **environment):
+        return subprocess.run([sys.executable, os.path.join(PLUGIN, "dialogue_guard.py"), *command],
+                              input=json.dumps(hook_input) if hook_input else "", capture_output=True, text=True,
+                              env={**self.environment, **environment}, timeout=60)
+
+    def prompt(self, session="s", text="hello"):
+        run = self.run_guard(["prompt-hook"], {"hook_event_name": "UserPromptSubmit", "session_id": session,
+                                               "cwd": "/tmp", "prompt": text})
+        return json.loads(run.stdout) if run.stdout.strip() else {}
+
+    def stop(self, session="s", request="fix the bug", response="done", **environment):
+        """One more exchange in the session log, and the Stop hook for it."""
+        self.exchanges += 1
+        self.write_log(session, copilot_event("user.message", f"u{self.exchanges}", content=request),
+                       copilot_event("assistant.message", f"a{self.exchanges}", content=response),
+                       copilot_event("hook.start", f"h{self.exchanges}", hookType="agentStop"))
+        run = self.run_guard(["stop-hook"], {"hook_event_name": "Stop", "session_id": session, "cwd": "/tmp",
+                                             "transcript_path": self.log_path(session)}, **environment)
+        return run.stdout.strip()
+
+    def events(self, kind):
+        return [json.loads(line) for line in self.run_guard(["events", "--all", "--type", kind]).stdout.splitlines()]
+
+    def test_without_consent_nothing_runs_and_the_notice_names_the_config_file(self):
+        self.consent(False)
+        notice = self.prompt()["additionalContext"]
+        self.assertIn("inactive", notice)
+        self.assertIn(os.path.join(self.data, "config.json"), notice)
+        self.assertEqual(self.prompt(), {})
+        self.stop()
+        self.assertEqual(self.events("assessed"), [])
+
+    def test_the_response_is_taken_from_the_log_and_judged_by_copilot(self):
+        self.stop(response="the fix is in")
+        self.assertEqual(self.events("assessed")[0]["assistant_excerpt"], "the fix is in")
+        with open(self.arguments) as file:
+            arguments = file.read()
+        self.assertIn("the fix is in", arguments)  # the evidence is in the prompt
+        self.assertIn("--model\nauto\n", arguments)
+
+    def test_looping_warns_the_agent_then_the_prompt_is_refused(self):
+        looping = json.dumps({"progress": "looping", "request_quote": "fix the bug", "response_quote": "sorry",
+                              "prior_response_quote": "done", "reason": "the bug is still there"})
+        self.stop(response="done")
+        self.stop(response="sorry", FAKE_REPLY=looping)
+        warned = self.prompt()["additionalContext"]
+        self.assertIn("Show it to them", warned)  # the line for the user is relayed by the agent
+        self.assertIn("the bug is still there", warned)
+        for _ in range(3):
+            self.stop(response="sorry", request="fix the bug " + "!" * self.exchanges, FAKE_REPLY=looping)
+        refused = self.prompt()
+        self.assertEqual(refused["decision"], "block")
+        self.assertIn("the bug is still there", refused["reason"])
+
+    def test_the_stop_hook_waits_for_the_log_to_hold_the_response(self):
+        self.write_log("s", copilot_event("user.message", "u", content="fix the bug"))
+        hook = subprocess.Popen([sys.executable, os.path.join(PLUGIN, "dialogue_guard.py"), "stop-hook"],
+                                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True, env=self.environment)
+        hook.stdin.write(json.dumps({"session_id": "s", "cwd": "/tmp", "transcript_path": self.log_path("s")}))
+        hook.stdin.close()
+        time.sleep(0.5)
+        self.write_log("s", copilot_event("assistant.message", "a", content="written late"),
+                       copilot_event("hook.start", "h", hookType="agentStop"))
+        hook.wait()
+        self.assertEqual(self.events("assessed")[0]["assistant_excerpt"], "written late")
+
+    def test_a_session_nobody_operates_is_not_assessed(self):
+        self.write_log("s", copilot_event("system.message", "sys", content="You are running in non-interactive mode."))
+        self.stop()
+        self.assertEqual(self.events("assessed"), [])
+
+    def test_a_failing_assessor_is_reported_with_the_next_prompt(self):
+        outputs = [self.stop(response=f"done {n}", FAKE_FAIL="1") for n in range(3)]
+        self.assertEqual(outputs, ["", "", ""])  # Copilot CLI shows nothing a Stop hook answers
+        self.assertIn("Not assessing", self.prompt()["additionalContext"])
+        self.assertEqual(self.prompt(), {})
+
+    def test_the_consent_key_is_not_a_setting_under_claude_code(self):
+        run = self.run_guard(["config"], COPILOT_HOOK_DIR="", DIALOGUE_GUARD_DIR=self.data)
+        self.assertIn('unknown key "accept_cost_and_lock"', run.stderr)
 
 
 if __name__ == "__main__":

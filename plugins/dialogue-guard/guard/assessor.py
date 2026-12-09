@@ -12,7 +12,7 @@ import tempfile
 from dataclasses import asdict, dataclass
 from typing import Optional
 
-from . import files
+from . import files, host
 from .bypass import ASSESSOR_RUN_ENV, ENTRYPOINT_ENV
 from .transcript import ASSISTANT, QUESTION_ANSWERED, QUESTION_UNANSWERED, USER
 
@@ -102,14 +102,16 @@ def ask_assessor(evidence, settings):
     something other than a JSON object, is a Reply without a decision."""
     with open(files.ASSESSOR_PROMPT_PATH, encoding="utf-8") as file:
         system_prompt = file.read()
+    run_model = _run_copilot if host.HOST == host.COPILOT else _run_claude
     try:
-        run = _run_claude(system_prompt, evidence.to_json(), settings)
+        run = run_model(system_prompt, evidence.to_json(), settings)
     except subprocess.TimeoutExpired:
         return Reply(None, f"error: timed out after {settings.assessor_timeout_sec} s", None)
     except OSError as problem:
         return Reply(None, f"error: {problem}", None)
     stdout = (run.stdout or "").strip()
-    answer, api_ms = _unwrap(stdout)
+    # `claude -p` wraps the answer in an envelope; `copilot -p --silent` prints the answer itself.
+    answer, api_ms = (stdout, None) if host.HOST == host.COPILOT else _unwrap(stdout)
     decision = _decision(answer)
     if decision is None:
         return Reply(None, (stdout or run.stderr or "")[:OUTPUT_EXCERPT_CHARS], api_ms)
@@ -130,6 +132,30 @@ def _run_claude(system_prompt, evidence_json, settings):
     ]
     with tempfile.TemporaryDirectory(prefix="dg-") as empty_directory:
         return subprocess.run(command, input=evidence_json, capture_output=True, text=True,
+                              timeout=settings.assessor_timeout_sec, env=environment, cwd=empty_directory)
+
+
+def _run_copilot(instructions, evidence_json, settings):
+    """One `copilot -p` run with no tools, plugins, instructions, MCP servers or saved session.
+
+    Copilot CLI has no option that replaces its system prompt and reads no prompt from stdin, so the
+    assessor's instructions and the evidence are the prompt. The run gets a COPILOT_HOME of its
+    own, which is thrown away: the user's settings and hooks are not loaded, and the run does not
+    appear among the user's sessions. It is still signed in when the sign-in is in the system
+    keychain or in a token variable; a sign-in kept as a file in the user's COPILOT_HOME is not found."""
+    environment = dict(os.environ)
+    environment[ASSESSOR_RUN_ENV] = "1"               # the guard's own hooks stand aside inside this run
+    environment["COPILOT_PLUGIN_DIR_ONLY"] = "true"   # no installed plugin is loaded
+    command = [
+        "copilot", "-p", f"{instructions}\n\n# Input\n\n{evidence_json}", "--model", settings.model, "--silent",
+        "--available-tools", "--no-custom-instructions", "--disable-builtin-mcps", "--no-ask-user",
+        "--no-auto-update",
+    ]
+    with tempfile.TemporaryDirectory(prefix="dg-") as scratch:
+        environment["COPILOT_HOME"] = os.path.join(scratch, "home")
+        empty_directory = os.path.join(scratch, "work")
+        os.makedirs(empty_directory)
+        return subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL,
                               timeout=settings.assessor_timeout_sec, env=environment, cwd=empty_directory)
 
 

@@ -16,7 +16,7 @@ Each purpose is a separate plugin, so installing one never brings in another.
 | Plugin | What you get |
 |---|---|
 | [`dialogue`](#dialogue) | Two skills, `align` and `ask`, that shape how the agent replies and how it asks you to decide. Works in any agent that reads skills. |
-| [`dialogue-guard`](#dialogue-guard) | Hooks that assess every completed response and lock a session that keeps failing to make progress. **Costs usage and can block prompts.** Claude Code only. |
+| [`dialogue-guard`](#dialogue-guard) | Hooks that assess every completed response and lock a session that keeps failing to make progress. **Costs usage and can block prompts.** Claude Code and GitHub Copilot CLI. |
 
 ## Quick start
 
@@ -46,7 +46,7 @@ npx skills@latest add masanao-ohba/skills --skill align --skill ask
 
 This copies the skills into your project as files you own. To update, run
 `npx skills@latest update`. skills.sh carries skills only, so `dialogue-guard` is not available
-this way.
+this way; under Copilot CLI it installs as a plugin, see [dialogue-guard](#dialogue-guard).
 
 Pick one route. Installing through both Claude Code and skills.sh gives you every skill twice.
 
@@ -66,19 +66,24 @@ To remove, run `claude plugin uninstall dialogue`.
 ## dialogue-guard
 
 > [!WARNING]
-> This plugin **costs usage** (one extra `claude -p` call after every completed response,
-> default model `opus`), **can block you** (a session that keeps failing is locked for 20
+> This plugin **costs usage** (one extra `claude -p` or `copilot -p` call after every completed
+> response), **can block you** (a session that keeps failing is locked for 20
 > minutes) and **keeps short excerpts of your conversation** in a local log. It does nothing
 > until you turn on its one option. Read [its README](./plugins/dialogue-guard/README.md) first.
 
 An independent assessor judges whether each completed response moved your task forward. When
 the same unresolved problem keeps recurring, the guard first warns you and the agent, then
-locks the session so that you stop spending time and tokens on a loop. Claude Code on macOS or
-Linux only.
+locks the session so that you stop spending time and tokens on a loop. It runs under Claude Code
+and under GitHub Copilot CLI, on macOS or Linux, and has the CLI it runs under do the judging.
 
 ```bash
 claude plugin install dialogue-guard@masanao-ohba --config accept_cost_and_lock=true
 ```
+
+Under Copilot CLI, `copilot plugin marketplace add masanao-ohba/skills` and
+`copilot plugin install dialogue-guard@masanao-ohba`, then accept the cost and the locks in
+`~/.copilot/dialogue-guard/config.json` as [its README](./plugins/dialogue-guard/README.md)
+describes.
 
 It is never installed along with `dialogue`; it is always this separate, deliberate step.
 

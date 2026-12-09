@@ -29,6 +29,8 @@ skills.sh.
 - **A plugin that costs usage or can block the user says so first, and waits for consent**: the
   warning is in its marketplace and `plugin.json` descriptions and at the top of its README, and
   the plugin declares a `userConfig` option that the user must turn on before it does anything.
+  Under a host that does not pass that option to the plugin (GitHub Copilot CLI), a setting the
+  user must write themselves takes its place, and the plugin does nothing until it is written.
 - **Shipped skills are real files, not symlinks.** Codex drops symlinks on install.
 - **Everything is in English**: skills, manifests, documentation, commit messages, and any
   message a shipped component shows its user. The expected user reads English.

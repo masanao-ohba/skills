@@ -86,6 +86,7 @@ class SessionStore:
     last_session_id: Optional[str] = None         # the session `status` shows when none is named
     inactive_notice_shown: bool = False           # the "waiting for consent" notice is shown once
     assessor_failures: int = 0                    # assessor runs in a row that gave no usable reply
+    pending_notice: Optional[str] = None          # a notice the Stop hook could not show; goes with the next prompt
     saved_at: Optional[datetime] = None
 
     def session(self, session_id):
@@ -98,7 +99,7 @@ class SessionStore:
         return {"schema_version": files.SCHEMA_VERSION,
                 "sessions": {session.id: session.to_json() for session in self.sessions.values()},
                 "last_session_id": self.last_session_id, "inactive_notice_shown": self.inactive_notice_shown,
-                "assessor_failures": self.assessor_failures, "updated_at": _text(self.saved_at)}
+                "assessor_failures": self.assessor_failures, "pending_notice": self.pending_notice, "updated_at": _text(self.saved_at)}
 
     @classmethod
     def from_json(cls, raw):
@@ -107,6 +108,7 @@ class SessionStore:
                    last_session_id=raw.get("last_session_id"),
                    inactive_notice_shown=bool(raw.get("inactive_notice_shown")),
                    assessor_failures=int(raw.get("assessor_failures") or 0),
+                   pending_notice=raw.get("pending_notice"),
                    saved_at=_time(raw.get("updated_at")))
 
 
