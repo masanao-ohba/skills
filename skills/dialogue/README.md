@@ -18,22 +18,6 @@ Only these two skills, which are written instructions for the agent. The plugin 
 MCP servers and no scripts: it runs nothing, sends nothing anywhere and costs no usage beyond the
 agent reading the skill text when it applies.
 
-## Install
-
-```bash
-claude plugin marketplace add masanao-ohba/skills
-claude plugin install dialogue@masanao-ohba
-```
-
-Other agents that read skills (Codex, GitHub Copilot CLI, …) can take the same two skills
-through [skills.sh](https://skills.sh):
-
-```bash
-npx skills@latest add masanao-ohba/skills --skill align --skill ask
-```
-
-Pick one route. Installing through both gives you every skill twice.
-
 ## License
 
 [MIT](../../LICENSE)
