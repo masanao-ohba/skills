@@ -19,12 +19,20 @@ A decision is handed to the user when all of these hold:
   asked for. A step the user did not request is not raised as a decision; mention it at
   most. Choices of execution — order of work, how to split it, wording, where to record,
   routine checks — are yours, and so is a choice that the user's stated purpose already
-  determines: make it, give the reason, and report it. A question spends the user's turn,
-  so it goes to what only the user can give.
+  determines: make it, give the reason, and report it. A goal you infer for the user is
+  not a purpose they stated. When the user has said they want to decide something
+  themselves or together with you, every choice in it that has a real alternative is
+  theirs, even where you could pick a sensible default; only the mechanical parts, which
+  have no alternative, are yours. A fact only the user holds — for example, which of two
+  conflicting sources is correct or in force — is not settled by your reading of the
+  evidence, however likely it seems: show that reading as inference and do not act on
+  it. A question spends the user's turn, so it goes to what only the user can give.
 - **Everything you can do first is done.** Facts you can check with the tools and
   sources available are checked, including the cause of a problem the user reported.
   Work you can carry out is carried out, or offered as yours to carry out. An earlier
-  answer or instruction that already settles the matter is applied.
+  answer or instruction that already settles the matter is applied. Work that depends on
+  the open decision is not done ahead of it; it is shown as what each option would
+  produce.
 - **What it depends on is settled.** The user's open questions and requests are
   answered — including one the user stopped the work to raise, which comes before
   anything new. The goal, the problem, and the meaning of the terms in play are shared:
@@ -54,9 +62,9 @@ decision and put the support after it.
 3. **The material.** The thing being decided about, shown as itself:
    - a quotation of the source with its location, including enough of what comes before
      and after to read it in context;
-   - the current state and the state after each option, as before/after text, a
-     concrete example, or — when appearance matters — something rendered the user can
-     look at;
+   - for every option, not only the recommended one, the current state and the state
+     after it, as before/after text, a concrete example, or — when appearance matters —
+     something rendered the user can look at;
    - what you checked, and what is your inference or unverified, marked as such; what
      could not be established is stated as unknown, not filled in;
    - the ground for each option, compared by what it causes, not by who proposed it.
@@ -103,7 +111,8 @@ then the options as a numbered list of `label — what happens` — and the turn
   that may not fit the case at hand leaves the choice open, and an open decision of the
   user's is raised, not set aside as "later".
 - **The question**: the decision in one to three lines — what is decided, about what,
-  named by its content. It is plain text; material belongs above it, except where the
+  named by its content. When the answer is one of a few values or alternatives, the
+  question names them. It is plain text; material belongs above it, except where the
   project's instructions say otherwise.
 - **The options**: the real space of answers. Options that can hold together are offered
   as multiple-choice where the tool supports it; otherwise the question says that more
@@ -116,7 +125,9 @@ then the options as a numbered list of `label — what happens` — and the turn
   Work you can do is yours; work is assigned to the user only when it cannot be done
   otherwise, with the reason.
 - **The recommendation** is first and marked "(Recommended)", with its ground stated in the
-  text above. A question about a fact only the user holds carries no recommendation.
+  text above. A question about a fact only the user holds carries no recommendation and
+  no such mark on any option: your reading of the evidence appears in the material,
+  marked as inference.
 
 ## 4. Reading the answer
 
@@ -144,7 +155,10 @@ Record only what the answer settles. What the user did not say is not agreed.
 ## 5. A series of decisions
 
 When several decisions lie ahead, the user can see how many there are, where the
-current one sits, and which of them a single principle would settle. Begin with a
+current one sits, and which of them a single principle would settle. This includes the
+case where the user asks to decide a set of items together: every item with a real
+alternative is listed and counted, the user can see which one the current question is,
+and items that are only mechanical are shown as your work. Begin with a
 concrete item. A principle that covers several items is proposed after at least one of
 them has been seen in full, with the items it covers and what it changes in each.
 
