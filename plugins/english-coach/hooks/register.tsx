@@ -176,10 +176,21 @@ type Engine = EngineInterface
 const count = (text: string, pattern: RegExp): number =>
   text.match(pattern)?.length ?? 0
 
+const hasCode = (text: string): boolean => text.includes('```')
+
+// A prompt with code in it, without the code: the fenced blocks (one left
+// open runs to the end) and the image marks, so only the prose is read.
+const proseOf = (text: string): string =>
+  text
+    .replace(/```[\s\S]*?(```|$)/g, '\n')
+    .replace(/\[Image #\d+\]/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+
 // What is worth a model call: enough English words, no pasted block, and
 // Japanese only as phrases inside English.
 const kindOf = (text: string): Kind => {
-  if (text.length > MAX_CHARS || text.includes('```')) {
+  if (text.length > MAX_CHARS || hasCode(text)) {
     return 'skip'
   }
 
@@ -699,6 +710,30 @@ export const register: Register = (on, options) => {
       return next(e)
     }
 
+    // A prompt with a code block goes as typed, for what is quoted from it
+    // to stay the person's own: the prose around the code is only read.
+    if (hasCode(e.text)) {
+      const prose = proseOf(e.text)
+
+      if (kindOf(prose) !== 'skip') {
+        $.clock.after(0, () => {
+          void check($, prose)
+            .then(({ checked, late }) =>
+              showLater(
+                $,
+                prose,
+                'code',
+                late ?? Promise.resolve(checked),
+                false,
+              ),
+            )
+            .catch(() => undefined)
+        })
+      }
+
+      return next(e)
+    }
+
     if (kindOf(e.text) === 'skip') {
       return next(e)
     }
@@ -789,7 +824,9 @@ export const register: Register = (on, options) => {
     const state =
       shown.source === 'command'
         ? 'Slash command: sent as typed'
-        : shown.isLate
+        : shown.source === 'code'
+          ? 'Prompt with code: sent as typed'
+          : shown.isLate
           ? `Sent as typed: the check took ${seconds} s`
           : shown.isRewritten
             ? `Sent corrected (checked in ${seconds} s)`

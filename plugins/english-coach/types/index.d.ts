@@ -20,7 +20,8 @@ export type Natural = { text: string; en: string; ja: string }
 /** The last checked prompt that had something to show. */
 export type Review = {
   id: number
-  source: 'prompt' | 'command'
+  /** `code`: a prompt with a code block, of which only the prose was read. */
+  source: 'prompt' | 'command' | 'code'
   original: string
   corrected: string
   isRewritten: boolean

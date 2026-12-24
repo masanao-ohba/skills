@@ -166,7 +166,7 @@ test('a check that fails lets the prompt through as typed', async ($, on) => {
   expect(entered[0]?.context).toBeUndefined()
 })
 
-test('Japanese, short replies and pasted blocks cost no model call', async ($, on) => {
+test('Japanese, short replies and code with too little prose cost no model call', async ($, on) => {
   const { entered, models } = engine(on, () => CHECK)
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -174,13 +174,34 @@ test('Japanese, short replies and pasted blocks cost no model call', async ($, o
   for (const text of [
     'Aで一旦様子見する。日本語で進めたい。',
     'yes please',
-    'Look at this:\n```\nconst a = the test are fail\n```\nwhat is wrong here?',
+    'Look:\n```\nconst a = the test are fail when I run it\n```\nwhy?',
   ]) {
     await $.prompt.submit({ text, origin: { kind: 'composer' }, wait: false })
   }
 
   expect(models.length).toBe(0)
   expect(entered.map(one => one.text).length).toBe(3)
+})
+
+test('a prompt with a code block goes as typed and its prose reaches the pane', async ($, on) => {
+  const { entered, models, opened, prompts, clock } = engine(on, model =>
+    model === 'haiku' ? CHECK : null,
+  )
+  const text = `## Notes\n${ORIGINAL}\n[Image #1]\n\`\`\`python\nreturn the_answer_are_wrong\n\`\`\`\n/record`
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.prompt.submit({ text, origin: { kind: 'composer' }, wait: false })
+
+  expect(entered[0]?.text).toBe(text)
+  expect(entered[0]?.context).toBeUndefined()
+
+  await clock.settle()
+
+  expect(models[0]).toBe('haiku')
+  expect(prompts[0]?.includes(ORIGINAL)).toBe(true)
+  expect(prompts[0]?.includes('the_answer_are_wrong')).toBe(false)
+  expect(prompts[0]?.includes('[Image #1]')).toBe(false)
+  expect(opened).toEqual(['english-coach'])
 })
 
 test('a Japanese phrase in English opens the pane and is not applied', async ($, on) => {

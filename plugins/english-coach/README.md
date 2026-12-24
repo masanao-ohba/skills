@@ -38,7 +38,8 @@ It is written for a Japanese speaker: explanations are given in English and in J
 | Correct English, however plain, informal or slangy | The prompt as written | Does not open |
 | English with a Japanese phrase in it | The prompt as written (mistakes in the English part are fixed) | Opens and gives natural English for the phrase |
 | A slash command followed by English (`/ask I want to ...`) | The command as written: its arguments are never rewritten | Opens if the arguments have a mistake |
-| Japanese, a reply of fewer than four English words, more than 4,000 characters, or anything with a code block | The prompt as written | Nothing; no model call is made |
+| English around a code block | The prompt as written: nothing in it is rewritten | Opens if the text outside the code has a mistake |
+| Japanese, a reply of fewer than four English words, or more than 4,000 characters (not counting code blocks) | The prompt as written | Nothing; no model call is made |
 
 If the check fails, the prompt is sent as written. If it takes longer than 8 seconds, the prompt
 is sent as written and the check goes on: its corrections appear in the pane when it ends, marked
