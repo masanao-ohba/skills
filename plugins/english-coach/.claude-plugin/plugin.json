@@ -1,0 +1,6 @@
+{
+  "name": "english-coach",
+  "version": "0.1.0",
+  "description": "Corrects the English of each prompt before it is sent and explains the corrections in a side pane. Calls a model on every English prompt, which costs usage.",
+  "types": "./types/index.d.ts"
+}

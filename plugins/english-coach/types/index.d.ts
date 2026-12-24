@@ -1,0 +1,54 @@
+/**
+ * One change the check found. `error` is a grammar or usage mistake and
+ * `slip` a typo or a speech-recognition slip: both are fixed in the prompt.
+ * `japanese` is a Japanese phrase inside an English prompt: `after` is a
+ * natural English way to say it, shown in the pane and never applied.
+ */
+export type Item = {
+  before: string
+  after: string
+  kind: 'error' | 'slip' | 'japanese'
+  category: string
+}
+
+/** Why one change was made, in English and in Japanese; one per item, in order. */
+export type Note = { en: string; ja: string }
+
+/** A more natural way to say the whole message, when there is one. */
+export type Natural = { text: string; en: string; ja: string }
+
+/** The last checked prompt that had something to show. */
+export type Review = {
+  id: number
+  source: 'prompt' | 'command'
+  original: string
+  corrected: string
+  isRewritten: boolean
+  items: Item[]
+  notes: Note[] | null
+  natural: Natural | null
+  status: 'explaining' | 'done' | 'failed'
+  waitMs: number
+}
+
+/** One follow-up question asked in the pane; `a` is null while it is answered. */
+export type ChatTurn = { q: string; a: string | null }
+
+/** How long the check before sending took, over this session. */
+export type Stats = {
+  checks: number
+  failures: number
+  totalMs: number
+  maxMs: number
+}
+
+declare module 'claude-code' {
+  interface PluginState {
+    'english-coach': {
+      enabled: boolean
+      last: Shaped<Review | null>
+      chat: Shaped<ChatTurn[]>
+      stats: Shaped<Stats>
+    }
+  }
+}
