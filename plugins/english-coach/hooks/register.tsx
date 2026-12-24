@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, PluginOptions, Register } from 'claude-code'
 
 import type { ChatTurn, Item, Natural, Note, Review, Stats } from '../types'
 
@@ -7,29 +7,87 @@ const PANE = 'english-coach'
 const COMMAND = 'english-coach'
 const TITLE = 'English coach'
 
-// The check that holds the prompt back, and the explanation that does not.
-const CHECK_MODEL = 'haiku'
-const EXPLAIN_MODEL = 'sonnet'
-const CHECK_TIMEOUT_MS = 8000
+// What the person can change in the settings menu (plugin.json `userConfig`).
+type OpenOn = 'one error' | 'two errors' | 'never'
+type Settings = {
+  isOnAtStart: boolean
+  openOn: OpenOn
+  // The check that holds the prompt back, and the explanation that does not.
+  checkModel: string
+  explainModel: string
+  // How long a prompt waits for its check before it is sent as typed.
+  waitLimitMs: number
+  // How many recorded corrections end the evaluation with a notice; 0 for none.
+  reviewAfter: number
+}
+
+let settings: Settings = {
+  isOnAtStart: true,
+  openOn: 'one error',
+  checkModel: 'haiku',
+  explainModel: 'sonnet',
+  waitLimitMs: 8000,
+  reviewAfter: 100,
+}
+
+const readSettings = (options: PluginOptions): Settings => {
+  const word = (key: string, fallback: string): string => {
+    const value = options[key]
+
+    return typeof value === 'string' && value.trim() !== ''
+      ? value.trim()
+      : fallback
+  }
+  const amount = (key: string, fallback: number): number => {
+    const value = options[key]
+
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0
+      ? value
+      : fallback
+  }
+  const openOn = word('open_pane_on', 'one error')
+
+  return {
+    isOnAtStart: options.start_enabled !== false,
+    openOn:
+      openOn === 'two errors' || openOn === 'never' ? openOn : 'one error',
+    checkModel: word('check_model', 'haiku'),
+    explainModel: word('explain_model', 'sonnet'),
+    waitLimitMs: Math.max(1, amount('check_timeout_seconds', 8)) * 1000,
+    reviewAfter: Math.floor(amount('review_after_corrections', 100)),
+  }
+}
+
+// A check that outlasts the wait still ends: its result goes to the pane.
+const CHECK_HARD_LIMIT_MS = 30000
 const EXPLAIN_TIMEOUT_MS = 60000
+
+// How much of the conversation just before the prompt the check reads.
+const CONTEXT_ROWS = 8
+const CONTEXT_REPLY_CHARS = 1200
+const CONTEXT_PROMPT_CHARS = 600
 
 // A longer prompt is most likely pasted material, not spoken English.
 const MAX_CHARS = 4000
 const MIN_WORDS = 4
 const LOG_KEY = 'log'
 const LOG_MAX = 1000
+const WAITS_KEY = 'waits'
+const WAITS_MAX = 2000
+const NOTIFIED_KEY = 'reviewNotifiedAt'
 
-const enabled = atom({ plugin: 'english-coach', key: 'enabled' } as const, true)
+// null until the person switches it in this session: the setting decides.
+const enabled = atom({ plugin: 'english-coach', key: 'enabled' } as const, null)
 const last = atom({ plugin: 'english-coach', key: 'last' } as const, null, {
-  shape: 'review-2',
+  shape: 'review-3',
 })
 const chat = atom({ plugin: 'english-coach', key: 'chat' } as const, [], {
   shape: 'chat-1',
 })
 const stats = atom(
   { plugin: 'english-coach', key: 'stats' } as const,
-  { checks: 0, failures: 0, totalMs: 0, maxMs: 0 },
-  { shape: 'stats-1' },
+  { checks: 0, failures: 0, late: 0, totalMs: 0, maxMs: 0 },
+  { shape: 'stats-2' },
 )
 
 const CHECK_RULES = `You check one message that a Japanese learner of English wrote or dictated to a coding assistant. Return JSON only, with no code fence and no other text:
@@ -47,6 +105,8 @@ What to leave exactly as written:
 - Line breaks, punctuation style and formatting.
 
 Keep the meaning and the request exactly the same. Never add, remove or answer anything.
+
+You may also get <context>: what the assistant and the writer said just before this message. Use it for one thing only: to notice a word in the message that is grammatical but is plainly not the word the writer means, given what the conversation is about (for example "interpret with the coach" where they are talking about interacting with it). Fix such a word as kind "error" with category "word choice", and only when the context makes the intended word clear; when in doubt, leave it. Never correct, quote or answer the context itself.
 
 "items" lists every change, each as the shortest phrase that shows it ("before" as written, "after" as fixed). "category" is a short English label such as "article", "tense", "agreement", "preposition", "word choice", "word form", "word order", "spelling", "misheard word".
 If the message mixes Japanese phrases into English sentences, add one item of kind "japanese" for each such phrase: "before" is the Japanese phrase, "after" is the natural English for it in this sentence, "category" is "expression". These items do not change "corrected".
@@ -110,6 +170,7 @@ const FOLLOW_UP_RULES = `You are a friendly English coach for a Japanese speaker
 
 type Kind = 'skip' | 'english' | 'mixed'
 type Checked = { corrected: string; items: Item[]; waitMs: number }
+type Outcome = 'ok' | 'failed' | 'late'
 type Engine = EngineInterface
 
 const count = (text: string, pattern: RegExp): number =>
@@ -231,39 +292,114 @@ const isCloseTo = (original: string, corrected: string): boolean => {
   return ratio > 0.7 && ratio < 1.4
 }
 
-const count1 = async ($: Engine, waitMs: number, isFailure: boolean) => {
+const isOn = async ($: Engine): Promise<boolean> =>
+  (await read($, enabled)) ?? settings.isOnAtStart
+
+const tail = (words: string, size: number): string =>
+  words.length > size ? `...${words.slice(-size)}` : words
+
+// The last thing each side said, for the check to judge word choice by.
+const contextOf = async ($: Engine): Promise<string> => {
+  try {
+    const rows = await $.session.messages({ last: CONTEXT_ROWS })
+
+    if (!Array.isArray(rows)) {
+      return ''
+    }
+
+    const said = (role: 'user' | 'assistant'): string =>
+      [...rows]
+        .reverse()
+        .find(row => row.role === role && row.text.trim() !== '')?.text ?? ''
+    const reply = tail(said('assistant').trim(), CONTEXT_REPLY_CHARS)
+    const prompt = tail(said('user').trim(), CONTEXT_PROMPT_CHARS)
+
+    if (reply === '' && prompt === '') {
+      return ''
+    }
+
+    return `<context>\n<writer_before>\n${prompt}\n</writer_before>\n<assistant_before>\n${reply}\n</assistant_before>\n</context>\n`
+  } catch {
+    return ''
+  }
+}
+
+const count1 = async (
+  $: Engine,
+  waitMs: number,
+  outcome: Outcome,
+  chars: number,
+) => {
   await update($, stats, (now: Stats) => ({
     checks: now.checks + 1,
-    failures: now.failures + (isFailure ? 1 : 0),
+    failures: now.failures + (outcome === 'failed' ? 1 : 0),
+    late: now.late + (outcome === 'late' ? 1 : 0),
     totalMs: now.totalMs + waitMs,
     maxMs: Math.max(now.maxMs, waitMs),
   }))
-}
-
-const check = async ($: Engine, text: string): Promise<Checked | null> => {
-  const startedAt = await $.clock.now()
-  let parsed: { corrected: string; items: Item[] } | null = null
 
   try {
-    const reply = await $.model.complete({
-      model: CHECK_MODEL,
-      system: CHECK_RULES,
-      prompt: `<message>\n${text}\n</message>`,
-      schema: CHECK_SCHEMA,
-      effort: 'low',
-      maxTokens: Math.min(4000, 600 + Math.ceil(text.length / 2)),
-      timeoutMs: CHECK_TIMEOUT_MS,
-    })
-
-    parsed = reply.isAnswered ? parse(reply.text) : null
+    const held = (await $.store.get(WAITS_KEY)) as unknown
+    const waits = Array.isArray(held) ? held : []
+    waits.push({ at: await $.clock.now(), ms: waitMs, chars, outcome })
+    await $.store.set(WAITS_KEY, waits.slice(-WAITS_MAX))
   } catch {
-    parsed = null
+    // A wait that cannot be written is one sample fewer.
+  }
+}
+
+// Starts the check and answers within the wait limit: the result, or null
+// with `late`, a promise of the result the prompt did not wait for.
+const check = async (
+  $: Engine,
+  text: string,
+): Promise<{ checked: Checked | null; late?: Promise<Checked | null> }> => {
+  const startedAt = await $.clock.now()
+  const context = await contextOf($)
+  let isLate = false
+
+  const whole = (async (): Promise<Checked | null> => {
+    let parsed: { corrected: string; items: Item[] } | null = null
+
+    try {
+      const reply = await $.model.complete({
+        model: settings.checkModel,
+        system: CHECK_RULES,
+        prompt: `${context}<message>\n${text}\n</message>`,
+        schema: CHECK_SCHEMA,
+        effort: 'low',
+        maxTokens: Math.min(4000, 600 + Math.ceil(text.length / 2)),
+        timeoutMs: CHECK_HARD_LIMIT_MS,
+      })
+
+      parsed = reply.isAnswered ? parse(reply.text) : null
+    } catch {
+      parsed = null
+    }
+
+    const waitMs = (await $.clock.now()) - startedAt
+    await count1(
+      $,
+      waitMs,
+      parsed === null ? 'failed' : isLate ? 'late' : 'ok',
+      text.length,
+    )
+
+    return parsed === null ? null : { ...parsed, waitMs }
+  })()
+
+  const limit = new Promise<'limit'>(resolve => {
+    $.clock.after(settings.waitLimitMs, () => resolve('limit'))
+  })
+  const first = await Promise.race([whole, limit])
+
+  if (first === 'limit') {
+    isLate = true
+
+    return { checked: null, late: whole }
   }
 
-  const waitMs = (await $.clock.now()) - startedAt
-  await count1($, waitMs, parsed === null)
-
-  return parsed === null ? null : { ...parsed, waitMs }
+  return { checked: first }
 }
 
 const record = async ($: Engine, review: Review) => {
@@ -272,6 +408,21 @@ const record = async ($: Engine, review: Review) => {
     const log = Array.isArray(held) ? held : []
     log.push({ at: review.id, source: review.source, items: review.items })
     await $.store.set(LOG_KEY, log.slice(-LOG_MAX))
+
+    // The evaluation ends on a count of corrections: said once per count.
+    const goal = settings.reviewAfter
+
+    if (goal > 0 && log.length >= goal) {
+      const notifiedAt = (await $.store.get(NOTIFIED_KEY)) as unknown
+
+      if (notifiedAt !== goal) {
+        await $.store.set(NOTIFIED_KEY, goal)
+        $.ui.toast(
+          `${TITLE}: ${log.length} corrections recorded. Time to review the evaluation.`,
+          { timeoutMs: 20000 },
+        )
+      }
+    }
   } catch {
     // The record is a convenience: a store that cannot be written loses one entry.
   }
@@ -282,7 +433,7 @@ const explain = async ($: Engine, review: Review) => {
 
   try {
     const reply = await $.model.complete({
-      model: EXPLAIN_MODEL,
+      model: settings.explainModel,
       system: EXPLAIN_RULES,
       prompt: `<original>\n${review.original}\n</original>\n<corrected>\n${review.corrected}\n</corrected>\n<changes>\n${JSON.stringify(review.items)}\n</changes>`,
       schema: EXPLAIN_SCHEMA,
@@ -317,31 +468,38 @@ const show = async ($: Engine, review: Review) => {
   await update($, chat, () => [])
   void record($, review)
 
-  const isWorthOpening = review.items.some(item => item.kind !== 'slip')
+  const errors = review.items.filter(item => item.kind === 'error').length
+  const phrases = review.items.filter(item => item.kind === 'japanese').length
+  const notice = () =>
+    $.ui.toast(
+      `${TITLE}: ${review.items.length} correction(s). /${COMMAND} shows them.`,
+    )
+  const isWorthOpening =
+    settings.openOn === 'one error'
+      ? errors + phrases > 0
+      : settings.openOn === 'two errors'
+        ? errors >= 2 || phrases > 0
+        : false
 
   if (isWorthOpening) {
     void $.ui
       .open({ id: PANE, title: TITLE })
-      .then(opened => {
-        if (!opened.isPlaced) {
-          $.ui.toast(
-            `${TITLE}: ${review.items.length} correction(s). /${COMMAND} shows them.`,
-          )
-        }
-      })
+      .then(opened => (opened.isPlaced ? undefined : notice()))
       .catch(() => undefined)
+  } else if (settings.openOn === 'two errors' && errors === 1) {
+    notice()
   }
 
   $.clock.after(0, () => void explain($, review))
 }
 
-const review = async (
+const reviewOf = async (
   $: Engine,
   text: string,
   source: Review['source'],
+  checked: Checked | null,
+  isLate: boolean,
 ): Promise<Review | null> => {
-  const checked = await check($, text)
-
   if (checked === null || checked.items.length === 0) {
     return null
   }
@@ -349,6 +507,7 @@ const review = async (
   const hasFix = checked.items.some(item => item.kind !== 'japanese')
   const isRewritten =
     source === 'prompt' &&
+    !isLate &&
     hasFix &&
     checked.corrected !== text &&
     isCloseTo(text, checked.corrected)
@@ -359,12 +518,27 @@ const review = async (
     original: text,
     corrected: hasFix ? checked.corrected : text,
     isRewritten,
+    isLate,
     items: checked.items,
     notes: null,
     natural: null,
     status: 'explaining',
     waitMs: checked.waitMs,
   }
+}
+
+// Shows a check the prompt did not wait for, once it ends.
+const showLater = (
+  $: Engine,
+  text: string,
+  source: Review['source'],
+  result: Promise<Checked | null>,
+  isLate: boolean,
+) => {
+  void result
+    .then(checked => reviewOf($, text, source, checked, isLate))
+    .then(found => (found === null ? undefined : show($, found)))
+    .catch(() => undefined)
 }
 
 const answer = async ($: Engine, question: string) => {
@@ -388,7 +562,7 @@ const answer = async ($: Engine, question: string) => {
       .map(turn => `Q: ${turn.q}\nA: ${turn.a}`)
       .join('\n\n')
     const reply = await $.model.complete({
-      model: EXPLAIN_MODEL,
+      model: settings.explainModel,
       system: FOLLOW_UP_RULES,
       prompt: `<original>\n${about.original}\n</original>\n<corrected>\n${about.corrected}\n</corrected>\n<changes>\n${JSON.stringify(about.items)}\n</changes>\n<explanation>\n${JSON.stringify({ notes: about.notes, natural: about.natural })}\n</explanation>\n<earlier>\n${history}\n</earlier>\n<question>\n${asked}\n</question>`,
       maxTokens: 1500,
@@ -411,7 +585,9 @@ const answer = async ($: Engine, question: string) => {
 
 const LABEL = { error: 'error', slip: 'slip', japanese: 'expression' } as const
 
-export const register: Register = on => {
+export const register: Register = (on, options) => {
+  settings = readSettings(options)
+
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: COMMAND,
@@ -420,7 +596,7 @@ export const register: Register = on => {
       argumentHint: '[on|off|stats|<question>]',
     })
 
-    if (await read($, enabled)) {
+    if (await isOn($)) {
       $.ui.status('on')
     }
 
@@ -450,9 +626,14 @@ export const register: Register = on => {
     if (word === 'stats') {
       const now = await read($, stats)
       const mean = now.checks === 0 ? 0 : Math.round(now.totalMs / now.checks)
+      const held = (await $.store
+        .get(LOG_KEY)
+        .catch(() => undefined)) as unknown
+      const recorded = Array.isArray(held) ? held.length : 0
+      const goal = settings.reviewAfter > 0 ? ` of ${settings.reviewAfter}` : ''
 
       return {
-        text: `${TITLE}: ${now.checks} check(s), ${now.failures} failed or timed out, mean wait ${mean} ms, longest ${now.maxMs} ms.`,
+        text: `${TITLE}: this session ${now.checks} check(s), ${now.failures} failed, ${now.late} past the ${settings.waitLimitMs / 1000} s limit, mean ${mean} ms, longest ${now.maxMs} ms. Corrections recorded so far: ${recorded}${goal}.`,
         isTextDisplayOnly: true as const,
       }
     }
@@ -490,7 +671,7 @@ export const register: Register = on => {
   on('prompt.submit', async ($, e, next) => {
     const isTyped = e.origin.kind === 'composer' || e.origin.kind === 'bridge'
 
-    if (!isTyped || e.isMeta === true || !(await read($, enabled))) {
+    if (!isTyped || e.isMeta === true || !(await isOn($))) {
       return next(e)
     }
 
@@ -501,8 +682,16 @@ export const register: Register = on => {
 
       if (e.command.name !== COMMAND && kindOf(args) !== 'skip') {
         $.clock.after(0, () => {
-          void review($, args, 'command')
-            .then(found => (found === null ? undefined : show($, found)))
+          void check($, args)
+            .then(({ checked, late }) =>
+              showLater(
+                $,
+                args,
+                'command',
+                late ?? Promise.resolve(checked),
+                false,
+              ),
+            )
             .catch(() => undefined)
         })
       }
@@ -514,7 +703,23 @@ export const register: Register = on => {
       return next(e)
     }
 
-    const found = await review($, e.text, 'prompt').catch(() => null)
+    const text = e.text
+    const { checked, late } = await check($, text).catch(() => ({
+      checked: null,
+      late: undefined,
+    }))
+
+    // Past the wait limit the prompt goes as typed; the check ends by
+    // itself and its corrections reach the pane.
+    if (late !== undefined) {
+      showLater($, text, 'prompt', late, true)
+
+      return next(e)
+    }
+
+    const found = await reviewOf($, text, 'prompt', checked, false).catch(
+      () => null,
+    )
 
     if (found === null) {
       return next(e)
@@ -539,7 +744,7 @@ export const register: Register = on => {
     const { Box, Text, Markdown, Input } = $.ui.resolve(e)
     const shown = await read($, last)
     const turns = await read($, chat)
-    const isOn = await read($, enabled)
+    const isCoachOn = await isOn($)
 
     // One line of a fixed label column and the text beside it, so the
     // before and after phrases and both explanations start at one edge.
@@ -572,7 +777,7 @@ export const register: Register = on => {
         <Box flexDirection="column" gap={1}>
           {heading('ENGLISH COACH')}
           <Text dimColor>
-            {isOn
+            {isCoachOn
               ? 'No corrections yet. Send a prompt in English.'
               : `The coach is off. /${COMMAND} on turns it on.`}
           </Text>
@@ -584,9 +789,11 @@ export const register: Register = on => {
     const state =
       shown.source === 'command'
         ? 'Slash command: sent as typed'
-        : shown.isRewritten
-          ? `Sent corrected (checked in ${seconds} s)`
-          : 'Sent as typed'
+        : shown.isLate
+          ? `Sent as typed: the check took ${seconds} s`
+          : shown.isRewritten
+            ? `Sent corrected (checked in ${seconds} s)`
+            : 'Sent as typed'
 
     // The Box that scrolls takes the rows the reply field leaves, so the
     // field stays at the foot of the pane however long the corrections are.

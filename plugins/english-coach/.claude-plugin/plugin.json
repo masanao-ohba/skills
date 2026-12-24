@@ -1,6 +1,49 @@
 {
   "name": "english-coach",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Corrects the English of each prompt before it is sent and explains the corrections in a side pane. Calls a model on every English prompt, which costs usage.",
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "start_enabled": {
+      "type": "boolean",
+      "title": "On when a session starts",
+      "description": "When on, every session starts with the coach correcting your English prompts. When off, a session starts with the coach off until you send /english-coach on.",
+      "default": true
+    },
+    "open_pane_on": {
+      "type": "string",
+      "title": "Open the pane by itself on",
+      "description": "When the pane opens without being asked: on one grammar or usage error, on two or more, or never. A Japanese phrase inside English opens it unless this is 'never'.",
+      "options": [
+        "one error",
+        "two errors",
+        "never"
+      ],
+      "default": "one error"
+    },
+    "check_model": {
+      "type": "string",
+      "title": "Model for the check",
+      "description": "The model that corrects a prompt before it is sent. The prompt waits for it, so a fast model keeps the wait short.",
+      "default": "haiku"
+    },
+    "explain_model": {
+      "type": "string",
+      "title": "Model for explanations",
+      "description": "The model that explains the corrections and answers follow-up questions, after the prompt was sent.",
+      "default": "sonnet"
+    },
+    "check_timeout_seconds": {
+      "type": "number",
+      "title": "Longest wait for the check (seconds)",
+      "description": "A prompt whose check takes longer than this is sent as typed; the corrections then appear in the pane only.",
+      "default": 8
+    },
+    "review_after_corrections": {
+      "type": "number",
+      "title": "Notify after this many corrections",
+      "description": "Shows a notice once when this many corrections have been recorded, as the point to review how the coach is doing. 0 turns the notice off.",
+      "default": 100
+    }
+  }
 }

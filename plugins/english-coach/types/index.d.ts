@@ -24,6 +24,8 @@ export type Review = {
   original: string
   corrected: string
   isRewritten: boolean
+  /** The check outlasted the wait: the prompt went as typed. */
+  isLate: boolean
   items: Item[]
   notes: Note[] | null
   natural: Natural | null
@@ -38,6 +40,7 @@ export type ChatTurn = { q: string; a: string | null }
 export type Stats = {
   checks: number
   failures: number
+  late: number
   totalMs: number
   maxMs: number
 }
@@ -45,7 +48,7 @@ export type Stats = {
 declare module 'claude-code' {
   interface PluginState {
     'english-coach': {
-      enabled: boolean
+      enabled: boolean | null
       last: Shaped<Review | null>
       chat: Shaped<ChatTurn[]>
       stats: Shaped<Stats>

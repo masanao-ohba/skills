@@ -10,21 +10,24 @@ It is written for a Japanese speaker: explanations are given in English and in J
 > **Read this before using it.**
 >
 > - **It costs usage and a little time.** Every English prompt you send waits for one model call
->   (`haiku`) before it goes out: a few seconds, 8 at most. When that call finds something, a
->   second call (`sonnet`) writes the explanation while Claude is already working. Each follow-up
->   question is one more `sonnet` call. All of these count against your Claude usage.
+>   (`haiku`) before it goes out: a few seconds, 8 at most. That call reads your prompt and the
+>   end of what you and Claude said just before it. When it finds something, a second call
+>   (`sonnet`) writes the explanation while Claude is already working. Each follow-up question
+>   is one more `sonnet` call. All of these count against your Claude usage.
 > - **It changes what you send.** When it finds a mistake, the corrected text takes the place of
 >   your prompt, on screen and in your prompt history. Your original wording is still passed to
 >   Claude beside it, so a correction that changes your meaning can be caught.
-> - **It keeps excerpts of your prompts.** The phrases it corrected are saved in the plugin's own
->   store file under your Claude Code configuration directory, on this machine only.
+> - **It keeps excerpts of your prompts.** The phrases it corrected, and how long each check took,
+>   are saved in the plugin's own store file under your Claude Code configuration directory, on
+>   this machine only.
 >
-> It is on in every session that loads it. `/english-coach off` turns it off for the session.
+> It is on in every session that loads it, unless you turn the `On when a session starts` setting
+> off. `/english-coach off` turns it off for the session.
 
 > [!NOTE]
 > **Status: local prototype.** This plugin is not listed in the marketplace and is not published.
-> It has no option to turn on before it acts, which a published plugin of this repository must
-> have.
+> It acts as soon as it is loaded, with no option that must be turned on first, which a published
+> plugin of this repository must have.
 
 ## What it does to a prompt
 
@@ -37,8 +40,10 @@ It is written for a Japanese speaker: explanations are given in English and in J
 | A slash command followed by English (`/ask I want to ...`) | The command as written: its arguments are never rewritten | Opens if the arguments have a mistake |
 | Japanese, a reply of fewer than four English words, more than 4,000 characters, or anything with a code block | The prompt as written | Nothing; no model call is made |
 
-If the check fails or takes longer than 8 seconds, the prompt is sent as written. A correction
-that changes the length of the prompt by much is treated as a rewrite and is not applied.
+If the check fails, the prompt is sent as written. If it takes longer than 8 seconds, the prompt
+is sent as written and the check goes on: its corrections appear in the pane when it ends, marked
+`Sent as typed`. A correction that changes the length of the prompt by much is treated as a
+rewrite and is not applied.
 
 ## What counts as a mistake
 
@@ -49,8 +54,10 @@ that changes the length of the prompt by much is treated as a rewrite and is not
 | Correct but stiff or wordy | `make it more quick` | No | No; a more natural version is suggested when the pane is open |
 | Informal English, slang, regional spelling | `gonna`, `colour` | No | No |
 
-The check sees one prompt and nothing of the conversation, so a word that is grammatical but is
-not the word you meant (`interpret` for `interact`) usually passes.
+A word that is grammatical but is not the word you meant (`interpret` for `interact`) is fixed
+only when the conversation just before the prompt makes the intended word clear. The check reads
+the end of Claude's last reply and of your last prompt for that, and leaves the word alone when in
+doubt.
 
 ## The pane
 
@@ -91,7 +98,21 @@ appears instead, and `/english-coach` opens the pane at any width.
 | `/english-coach <question>` | Asks the coach about the last correction |
 | `/english-coach off` | Turns the coach off until the session ends |
 | `/english-coach on` | Turns it back on |
-| `/english-coach stats` | Shows how many prompts were checked in this session and how long the checks took |
+| `/english-coach stats` | Shows how many prompts were checked in this session, how long the checks took, and how many corrections have been recorded in all |
+
+## Settings
+
+The settings are in Claude Code's settings menu (`/config`), under the plugin's name. A change
+takes effect at once.
+
+| Setting | Default | What it changes |
+| --- | --- | --- |
+| On when a session starts | on | Off: a session starts with the coach off until you send `/english-coach on` |
+| Open the pane by itself on | `one error` | `two errors`: one error gives a short notice instead of the pane. `never`: the pane opens only when you ask |
+| Model for the check | `haiku` | The model a prompt waits for |
+| Model for explanations | `sonnet` | The model that explains and answers follow-up questions |
+| Longest wait for the check (seconds) | 8 | Past it, the prompt is sent as written and the corrections appear in the pane only |
+| Notify after this many corrections | 100 | A notice is shown once when this many corrections have been recorded; 0 turns it off |
 
 ## Using it locally
 
@@ -122,8 +143,8 @@ claude plugin test plugins/english-coach
 ```
 
 `hooks/register.tsx` is the whole plugin; `types/index.d.ts` declares the values it keeps for the
-session; `hooks/register.test.tsx` holds its tests, which answer the model calls themselves and
-call no model.
+session; `.claude-plugin/plugin.json` declares the settings; `hooks/register.test.tsx` holds its
+tests, which answer the model calls themselves and call no model.
 
 ## Not done yet
 
@@ -131,3 +152,4 @@ call no model.
 - An option that must be turned on before the plugin acts, and an option for the language of the
   explanations. Both are needed before this can be published here.
 - The pane and the reply field have been tried in a terminal only.
+- The settings have been exercised by the tests only, not yet through the settings menu.
