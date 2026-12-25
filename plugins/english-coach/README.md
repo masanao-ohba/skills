@@ -1,13 +1,18 @@
 # english-coach
 
+![version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmasanao-ohba%2Fskills%2Fmain%2Fplugins%2Fenglish-coach%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](../../LICENSE)
+![Claude Code](https://img.shields.io/badge/Claude%20Code-supported-d97757)
+
 Turns the English prompts you send to Claude Code into English practice. Before a prompt is
 sent, the coach fixes its grammar and word-level mistakes, sends the corrected text to Claude, and
 explains each correction in a pane beside the conversation, where you can ask follow-up questions.
 
-It is written for a Japanese speaker: explanations are given in English and in Japanese.
+It is for anyone who writes to Claude Code in English as a second language. Explanations are in
+simple English, and can be given in your own language as well.
 
 > [!WARNING]
-> **Read this before using it.**
+> **Read this before installing.**
 >
 > - **It costs usage and a little time.** Every English prompt you send waits for one model call
 >   (`haiku`) before it goes out: a few seconds, 8 at most. That call reads your prompt and the
@@ -21,13 +26,23 @@ It is written for a Japanese speaker: explanations are given in English and in J
 >   are saved in the plugin's own store file under your Claude Code configuration directory, on
 >   this machine only.
 >
-> It is on in every session that loads it, unless you turn the `On when a session starts` setting
+> **It does nothing until you accept this** by turning on its option `Accept the usage cost`.
+> Once accepted it is on in every session, unless you turn the `On when a session starts` setting
 > off. `/english-coach off` turns it off for the session.
 
-> [!NOTE]
-> **Status: local prototype.** This plugin is not listed in the marketplace and is not published.
-> It acts as soon as it is loaded, with no option that must be turned on first, which a published
-> plugin of this repository must have.
+## Install
+
+Requires Claude Code 2.1.287 or later. The plugin is a mod, a hooks module that runs inside
+Claude Code, so it does not run under other agents.
+
+```bash
+claude plugin marketplace add masanao-ohba/skills
+claude plugin install english-coach@masanao-ohba --config accept_cost=true
+```
+
+Inside a session, `/plugin install english-coach --marketplace masanao-ohba/skills` installs it,
+and `Accept the usage cost` is then turned on in `/config` under the plugin's name. To have the
+explanations in your own language too, set `Explain also in` there, for example to `Spanish`.
 
 ## What it does to a prompt
 
@@ -36,15 +51,18 @@ It is written for a Japanese speaker: explanations are given in English and in J
 | English with a grammar or usage mistake | The corrected text, with your original beside it | Opens and explains each correction |
 | English with only a typo or a misheard word | The corrected text, with your original beside it | Does not open; `/english-coach` shows the fix |
 | Correct English, however plain, informal or slangy | The prompt as written | Does not open |
-| English with a Japanese phrase in it | The prompt as written (mistakes in the English part are fixed) | Opens and gives natural English for the phrase |
+| English with a phrase of another language in it | The prompt as written (mistakes in the English part are fixed) | Opens and gives natural English for the phrase |
 | A slash command followed by English (`/ask I want to ...`) | The command as written: its arguments are never rewritten | Opens if the arguments have a mistake |
 | English around a code block | The prompt as written: nothing in it is rewritten | Opens if the text outside the code has a mistake |
-| Japanese, a reply of fewer than four English words, or more than 4,000 characters (not counting code blocks) | The prompt as written | Nothing; no model call is made |
+| A prompt mostly in a script other than the Latin alphabet (Japanese, Korean, Arabic, ...), a reply of fewer than four English words, or more than 4,000 characters (not counting code blocks) | The prompt as written | Nothing; no model call is made |
 
 If the check fails, the prompt is sent as written. If it takes longer than 8 seconds, the prompt
 is sent as written and the check goes on: its corrections appear in the pane when it ends, marked
 `Sent as typed`. A correction that changes the length of the prompt by much is treated as a
 rewrite and is not applied.
+
+A prompt written in another language that uses the Latin alphabet (Spanish, German, ...) cannot
+be told from English without a model call: it is checked, and sent as written.
 
 ## What counts as a mistake
 
@@ -70,7 +88,6 @@ Sent corrected (checked in 3.8 s)
  ✗   rest of ordinary
  ✓   rest of the ordinary
      Use "the" after "the rest of" when you mean a specific group.
-     特定のグループを指すときは "the rest of" の後に "the" をつけます。
 
 MORE NATURAL
  ★   After testing it in this session, I'd like to keep evaluating it ...
@@ -79,7 +96,8 @@ ASK THE COACH
 >  Why is that wrong?
 ```
 
-Every correction is listed and explained. In the terminal the reply field stays at the foot of the
+Every correction is listed and explained. With `Explain also in` set, each explanation is
+followed by the same explanation in that language. In the terminal the reply field stays at the foot of the
 pane and the rest scrolls; in the desktop app and VS Code the whole pane scrolls.
 
 To ask a question about the last correction, do one of these:
@@ -108,32 +126,26 @@ takes effect at once.
 
 | Setting | Default | What it changes |
 | --- | --- | --- |
+| Accept the usage cost (`accept_cost`) | off | Your consent. While it is off the coach checks nothing, bills nothing and shows one notice |
 | On when a session starts | on | Off: a session starts with the coach off until you send `/english-coach on` |
+| Explain also in | empty | A language, such as `Japanese` or `Spanish`: each explanation is given in English and in that language. Empty: English only |
 | Open the pane by itself on | `one error` | `two errors`: one error gives a short notice instead of the pane. `never`: the pane opens only when you ask |
 | Model for the check | `haiku` | The model a prompt waits for |
 | Model for explanations | `sonnet` | The model that explains and answers follow-up questions |
 | Longest wait for the check (seconds) | 8 | Past it, the prompt is sent as written and the corrections appear in the pane only |
-| Notify after this many corrections | 100 | A notice is shown once when this many corrections have been recorded; 0 turns it off |
 
-## Using it locally
+## Using it from a folder
 
-Requires Claude Code 2.1.287 or later. The plugin is a mod: a hooks module that runs inside
-Claude Code.
-
-For one session:
+Without installing, for one session:
 
 ```bash
-claude --plugin-dir /path/to/english-coach
+claude --plugin-dir /path/to/plugins/english-coach
 ```
 
 For every session, name the folder in the `env` block of `~/.claude/settings.json`:
 
 ```json
-{
-  "env": {
-    "CLAUDE_CODE_PLUGIN_DIRS": "/path/to/english-coach"
-  }
-}
+{ "env": { "CLAUDE_CODE_PLUGIN_DIRS": "/path/to/plugins/english-coach" } }
 ```
 
 ## Developing
@@ -150,7 +162,9 @@ tests, which answer the model calls themselves and call no model.
 ## Not done yet
 
 - A way to look back over the saved corrections. They are recorded, and nothing reads them yet.
-- An option that must be turned on before the plugin acts, and an option for the language of the
-  explanations. Both are needed before this can be published here.
 - The pane and the reply field have been tried in a terminal only.
-- The settings have been exercised by the tests only, not yet through the settings menu.
+- An icon.
+
+## License
+
+[MIT](../../LICENSE)

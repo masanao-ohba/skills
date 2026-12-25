@@ -1,21 +1,24 @@
 /**
  * One change the check found. `error` is a grammar or usage mistake and
  * `slip` a typo or a speech-recognition slip: both are fixed in the prompt.
- * `japanese` is a Japanese phrase inside an English prompt: `after` is a
- * natural English way to say it, shown in the pane and never applied.
+ * `phrase` is a phrase of another language inside an English prompt: `after`
+ * is a natural English way to say it, shown in the pane and never applied.
  */
 export type Item = {
   before: string
   after: string
-  kind: 'error' | 'slip' | 'japanese'
+  kind: 'error' | 'slip' | 'phrase'
   category: string
 }
 
-/** Why one change was made, in English and in Japanese; one per item, in order. */
-export type Note = { en: string; ja: string }
+/**
+ * Why one change was made; one per item, in order. `also` says the same in
+ * the second language the person asked for, '' when they asked for none.
+ */
+export type Note = { en: string; also: string }
 
 /** A more natural way to say the whole message, when there is one. */
-export type Natural = { text: string; en: string; ja: string }
+export type Natural = { text: string; en: string; also: string }
 
 /** The last checked prompt that had something to show. */
 export type Review = {

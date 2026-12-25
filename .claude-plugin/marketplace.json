@@ -18,6 +18,13 @@
       "description": "For Claude Code and GitHub Copilot CLI. Assesses every completed response with an extra `claude -p` or `copilot -p` call (billed to your usage) and blocks the session's prompts for a while when the agent keeps failing to make progress. Install only if you want that.",
       "category": "productivity",
       "keywords": ["hooks", "dialogue", "guard", "progress"]
+    },
+    {
+      "name": "english-coach",
+      "source": "./plugins/english-coach",
+      "description": "For Claude Code. Before each English prompt is sent it makes one extra model call (billed to your usage, and the prompt waits for it) that corrects the prompt's English, sends the corrected text in its place, and explains the corrections in a side pane. Install only if you want that.",
+      "category": "productivity",
+      "keywords": ["mod", "coach", "english", "grammar", "language-learning"]
     }
   ]
 }

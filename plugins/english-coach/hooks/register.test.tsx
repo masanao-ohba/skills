@@ -45,6 +45,8 @@ const PANE = {
   },
 } as const
 
+const ON = { options: { accept_cost: true } }
+
 type Entered = { text: string; context?: readonly string[] }
 
 // Stands for the engine beneath the mod: answers the mod's own calls and
@@ -57,13 +59,19 @@ const engine = (
   const entered: Entered[] = []
   const models: string[] = []
   const prompts: string[] = []
+  const systems: string[] = []
+  const commands: string[] = []
   const toasts: string[] = []
 
   const clock = mock.clock(on)
   const opened: string[] = []
   mock.store(on)
 
-  on('command.register', () => ({ value: { command: 'english-coach' } }))
+  on('command.register', (_, e) => {
+    commands.push(e.name)
+
+    return { value: { command: e.name } }
+  })
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('ui.status', () => ({ value: undefined }))
   on('ui.toast', (_, e) => {
@@ -92,6 +100,10 @@ const engine = (
       typeof e.prompt === 'string' ? e.prompt : JSON.stringify(e.prompt),
     )
 
+    systems.push(
+      typeof e.system === 'string' ? e.system : JSON.stringify(e.system),
+    )
+
     if (delayMs > 0) {
       await clock.sleep(delayMs)
     }
@@ -111,10 +123,10 @@ const engine = (
     return { text: e.text, context: e.context }
   })
 
-  return { entered, models, opened, clock, prompts, toasts }
+  return { entered, models, opened, clock, prompts, systems, commands, toasts }
 }
 
-test('an English prompt with errors enters corrected, the original beside it', async ($, on) => {
+test('an English prompt with errors enters corrected, the original beside it', ON, async ($, on) => {
   const { entered, models, clock } = engine(on, model =>
     model === 'haiku'
       ? CHECK
@@ -122,13 +134,13 @@ test('an English prompt with errors enters corrected, the original beside it', a
           notes: [
             {
               en: 'A countable noun needs an article.',
-              ja: '可算名詞には冠詞が要ります。',
+              also: '可算名詞には冠詞が要ります。',
             },
-            { en: 'Yesterday is past.', ja: '昨日なので過去形です。' },
+            { en: 'Yesterday is past.', also: '昨日なので過去形です。' },
           ],
           natural_text: '',
           natural_en: '',
-          natural_ja: '',
+          natural_also: '',
         }),
   )
 
@@ -148,11 +160,12 @@ test('an English prompt with errors enters corrected, the original beside it', a
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /fix the bug/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /countable noun/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /可算名詞/ })).toBeDefined()
+  // English only: what the model sent in another language is not shown.
+  expect(await ui.find({ type: 'Text', text: /可算名詞/ })).toBeUndefined()
   await ui.unmount()
 })
 
-test('a check that fails lets the prompt through as typed', async ($, on) => {
+test('a check that fails lets the prompt through as typed', ON, async ($, on) => {
   const { entered } = engine(on, () => null)
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -166,7 +179,7 @@ test('a check that fails lets the prompt through as typed', async ($, on) => {
   expect(entered[0]?.context).toBeUndefined()
 })
 
-test('Japanese, short replies and code with too little prose cost no model call', async ($, on) => {
+test('another language, short replies and code with too little prose cost no model call', ON, async ($, on) => {
   const { entered, models } = engine(on, () => CHECK)
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
@@ -183,7 +196,7 @@ test('Japanese, short replies and code with too little prose cost no model call'
   expect(entered.map(one => one.text).length).toBe(3)
 })
 
-test('a prompt with a code block goes as typed and its prose reaches the pane', async ($, on) => {
+test('a prompt with a code block goes as typed and its prose reaches the pane', ON, async ($, on) => {
   const { entered, models, opened, prompts, clock } = engine(on, model =>
     model === 'haiku' ? CHECK : null,
   )
@@ -204,7 +217,7 @@ test('a prompt with a code block goes as typed and its prose reaches the pane', 
   expect(opened).toEqual(['english-coach'])
 })
 
-test('a Japanese phrase in English opens the pane and is not applied', async ($, on) => {
+test('a phrase of another language in English opens the pane and is not applied', ON, async ($, on) => {
   const mixed = "I'll go with A and 様子見する for a while."
   const { entered, opened } = engine(on, model =>
     model === 'haiku'
@@ -214,7 +227,7 @@ test('a Japanese phrase in English opens the pane and is not applied', async ($,
             {
               before: '様子見する',
               after: 'see how it goes',
-              kind: 'japanese',
+              kind: 'phrase',
               category: 'expression',
             },
           ],
@@ -245,13 +258,13 @@ const ONE_ERROR = JSON.stringify({
 })
 const ONE_ERROR_TEXT = 'Please fix bug in this file now.'
 const NOTES = JSON.stringify({
-  notes: [{ en: 'An article is needed.', ja: '冠詞が要ります。' }],
+  notes: [{ en: 'An article is needed.', also: '冠詞が要ります。' }],
   natural_text: '',
   natural_en: '',
-  natural_ja: '',
+  natural_also: '',
 })
 
-test('the check reads what was said just before the prompt', async ($, on) => {
+test('the check reads what was said just before the prompt', ON, async ($, on) => {
   const { prompts } = engine(on, model =>
     model === 'haiku' ? ONE_ERROR : NOTES,
   )
@@ -268,7 +281,7 @@ test('the check reads what was said just before the prompt', async ($, on) => {
   expect(prompts[0]).toContain(ONE_ERROR_TEXT)
 })
 
-test('a check past the wait limit sends the prompt as typed and still reaches the pane', async ($, on) => {
+test('a check past the wait limit sends the prompt as typed and still reaches the pane', ON, async ($, on) => {
   const { entered, clock } = engine(
     on,
     model => (model === 'haiku' ? ONE_ERROR : NOTES),
@@ -299,7 +312,7 @@ test('a check past the wait limit sends the prompt as typed and still reaches th
 
 test(
   'with the start setting off, a session starts with no check',
-  { options: { start_enabled: false } },
+  { options: { accept_cost: true, start_enabled: false } },
   async ($, on) => {
     const { entered, models } = engine(on, () => ONE_ERROR)
 
@@ -321,7 +334,7 @@ test(
 
 test(
   'set to two errors, one error gives a notice and no pane',
-  { options: { open_pane_on: 'two errors' } },
+  { options: { accept_cost: true, open_pane_on: 'two errors' } },
   async ($, on) => {
     const { opened, toasts, clock } = engine(on, model =>
       model === 'haiku' ? ONE_ERROR : NOTES,
@@ -345,10 +358,10 @@ test(
 )
 
 test(
-  'the notice that ends the evaluation is given once, at the count set',
-  { options: { review_after_corrections: 1 } },
+  'with a second language set, each explanation is shown in both',
+  { options: { accept_cost: true, explain_also_in: 'Japanese' } },
   async ($, on) => {
-    const { toasts, clock } = engine(on, model =>
+    const { systems, clock } = engine(on, model =>
       model === 'haiku' ? ONE_ERROR : NOTES,
     )
 
@@ -357,16 +370,36 @@ test(
       surface: 'terminal',
       isInteractive: true,
     })
+    await $.prompt.submit({
+      text: ONE_ERROR_TEXT,
+      origin: { kind: 'composer' },
+      wait: false,
+    })
+    await clock.settle()
 
-    for (let at = 0; at < 2; at += 1) {
-      await $.prompt.submit({
-        text: ONE_ERROR_TEXT,
-        origin: { kind: 'composer' },
-        wait: false,
-      })
-      await clock.settle()
-    }
+    expect(systems[1]?.includes('natural Japanese')).toBe(true)
 
-    expect(toasts.filter(one => one.includes('Time to review')).length).toBe(1)
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    expect(await ui.find({ type: 'Text', text: /冠詞が要ります/ })).toBeDefined()
+    await ui.unmount()
   },
 )
+
+test('without consent nothing is checked, and one notice says so', async ($, on) => {
+  const { entered, models, toasts, commands } = engine(on, () => ONE_ERROR)
+  const start = { cwd: '/', surface: 'terminal', isInteractive: true } as const
+
+  await $.session.start(start)
+  await $.prompt.submit({
+    text: ONE_ERROR_TEXT,
+    origin: { kind: 'composer' },
+    wait: false,
+  })
+  await $.session.start(start)
+
+  expect(models.length).toBe(0)
+  expect(commands.length).toBe(0)
+  expect(entered[0]?.text).toBe(ONE_ERROR_TEXT)
+  expect(toasts.length).toBe(1)
+  expect(toasts[0]?.includes('inactive')).toBe(true)
+})

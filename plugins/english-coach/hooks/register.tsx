@@ -10,6 +10,8 @@ const TITLE = 'English coach'
 // What the person can change in the settings menu (plugin.json `userConfig`).
 type OpenOn = 'one error' | 'two errors' | 'never'
 type Settings = {
+  // Their consent to the cost: nothing runs until it is given.
+  isAccepted: boolean
   isOnAtStart: boolean
   openOn: OpenOn
   // The check that holds the prompt back, and the explanation that does not.
@@ -17,17 +19,18 @@ type Settings = {
   explainModel: string
   // How long a prompt waits for its check before it is sent as typed.
   waitLimitMs: number
-  // How many recorded corrections end the evaluation with a notice; 0 for none.
-  reviewAfter: number
+  // A second language the explanations are also given in; '' for English only.
+  alsoIn: string
 }
 
 let settings: Settings = {
+  isAccepted: false,
   isOnAtStart: true,
   openOn: 'one error',
   checkModel: 'haiku',
   explainModel: 'sonnet',
   waitLimitMs: 8000,
-  reviewAfter: 100,
+  alsoIn: '',
 }
 
 const readSettings = (options: PluginOptions): Settings => {
@@ -48,13 +51,14 @@ const readSettings = (options: PluginOptions): Settings => {
   const openOn = word('open_pane_on', 'one error')
 
   return {
+    isAccepted: options.accept_cost === true,
     isOnAtStart: options.start_enabled !== false,
     openOn:
       openOn === 'two errors' || openOn === 'never' ? openOn : 'one error',
     checkModel: word('check_model', 'haiku'),
     explainModel: word('explain_model', 'sonnet'),
     waitLimitMs: Math.max(1, amount('check_timeout_seconds', 8)) * 1000,
-    reviewAfter: Math.floor(amount('review_after_corrections', 100)),
+    alsoIn: word('explain_also_in', '').slice(0, 40),
   }
 }
 
@@ -74,12 +78,12 @@ const LOG_KEY = 'log'
 const LOG_MAX = 1000
 const WAITS_KEY = 'waits'
 const WAITS_MAX = 2000
-const NOTIFIED_KEY = 'reviewNotifiedAt'
+const NOTICED_KEY = 'inactiveNoticed'
 
 // null until the person switches it in this session: the setting decides.
 const enabled = atom({ plugin: 'english-coach', key: 'enabled' } as const, null)
 const last = atom({ plugin: 'english-coach', key: 'last' } as const, null, {
-  shape: 'review-3',
+  shape: 'review-4',
 })
 const chat = atom({ plugin: 'english-coach', key: 'chat' } as const, [], {
   shape: 'chat-1',
@@ -90,8 +94,8 @@ const stats = atom(
   { shape: 'stats-2' },
 )
 
-const CHECK_RULES = `You check one message that a Japanese learner of English wrote or dictated to a coding assistant. Return JSON only, with no code fence and no other text:
-{"corrected": string, "items": [{"before": string, "after": string, "kind": "error" | "slip" | "japanese", "category": string}]}
+const CHECK_RULES = `You check one message that a learner of English wrote or dictated to a coding assistant. Return JSON only, with no code fence and no other text:
+{"corrected": string, "items": [{"before": string, "after": string, "kind": "error" | "slip" | "phrase", "category": string}]}
 
 What to change in "corrected":
 - "error": a real grammar or usage mistake (articles, tense, agreement, word form, prepositions, word order, wrong word). Fix it.
@@ -101,7 +105,7 @@ What to leave exactly as written:
 - Anything that is correct but merely stiff, plain or wordy. Do not improve style.
 - Informal English, contractions, slang, "gonna", "wanna", sentence fragments, and American or British spelling.
 - Code, commands, file paths, URLs, identifiers, quoted text, numbers and names.
-- Japanese text. Never translate it inside "corrected".
+- Text in a language other than English. Never translate it inside "corrected".
 - Line breaks, punctuation style and formatting.
 
 Keep the meaning and the request exactly the same. Never add, remove or answer anything.
@@ -109,8 +113,8 @@ Keep the meaning and the request exactly the same. Never add, remove or answer a
 You may also get <context>: what the assistant and the writer said just before this message. Use it for one thing only: to notice a word in the message that is grammatical but is plainly not the word the writer means, given what the conversation is about (for example "interpret with the coach" where they are talking about interacting with it). Fix such a word as kind "error" with category "word choice", and only when the context makes the intended word clear; when in doubt, leave it. Never correct, quote or answer the context itself.
 
 "items" lists every change, each as the shortest phrase that shows it ("before" as written, "after" as fixed). "category" is a short English label such as "article", "tense", "agreement", "preposition", "word choice", "word form", "word order", "spelling", "misheard word".
-If the message mixes Japanese phrases into English sentences, add one item of kind "japanese" for each such phrase: "before" is the Japanese phrase, "after" is the natural English for it in this sentence, "category" is "expression". These items do not change "corrected".
-If there is nothing to change, "corrected" is the message exactly as written and "items" is [].`
+If the message mixes phrases of another language into English sentences, add one item of kind "phrase" for each such phrase: "before" is the phrase as written, "after" is the natural English for it in this sentence, "category" is "expression". These items do not change "corrected".
+If the message is not mainly English, or there is nothing to change, "corrected" is the message exactly as written and "items" is [].`
 
 const CHECK_SCHEMA = {
   type: 'object',
@@ -127,7 +131,7 @@ const CHECK_SCHEMA = {
         properties: {
           before: { type: 'string' },
           after: { type: 'string' },
-          kind: { type: 'string', enum: ['error', 'slip', 'japanese'] },
+          kind: { type: 'string', enum: ['error', 'slip', 'phrase'] },
           category: { type: 'string' },
         },
       },
@@ -135,38 +139,42 @@ const CHECK_SCHEMA = {
   },
 }
 
-const EXPLAIN_RULES = `You are a friendly English coach for a Japanese speaker who is practising English while working with a coding assistant. You get their original message, the corrected message, and the list of changes already made.
+// `also` is the second language the person asked for, or '' for none.
+const explainRules = (
+  also: string,
+): string => `You are a friendly English coach for someone who is practising English while working with a coding assistant. You get their original message, the corrected message, and the list of changes already made.
 
 Return JSON only, with no code fence and no other text:
-{"notes": [{"en": string, "ja": string}], "natural_text": string, "natural_en": string, "natural_ja": string}
+{"notes": [{"en": string, "also": string}], "natural_text": string, "natural_en": string, "natural_also": string}
 
-- "notes" has exactly one entry per change, in the order given. "en" says why in one or two sentences of simple English; "ja" says the same in Japanese. Do not repeat the before and after phrases as a heading: they are shown beside your note.
-- For a change of kind "japanese", "en" explains the English expression and gives one or two other ways to say it; "ja" says the same in Japanese.
-- If the corrected message is correct but a native speaker would phrase it more naturally, "natural_text" is one rewritten version of the whole message, "natural_en" one sentence on what makes it more natural, and "natural_ja" the same in Japanese. If it already reads naturally, all three are "".
+- "notes" has exactly one entry per change, in the order given. "en" says why in one or two sentences of simple English. Do not repeat the before and after phrases as a heading: they are shown beside your note.
+- For a change of kind "phrase", "en" explains the English expression and gives one or two other ways to say it.
+- If the corrected message is correct but a native speaker would phrase it more naturally, "natural_text" is one rewritten version of the whole message and "natural_en" one sentence on what makes it more natural. If it already reads naturally, both are "".
+- ${also === '' ? 'Every "also" and "natural_also" is "".' : `Every "also" says the same as its "en" in natural ${also}, and "natural_also" the same as "natural_en"; "" where the English one is "".`}
 
 Be encouraging and brief. Plain text only, no markdown.`
 
 const EXPLAIN_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['notes', 'natural_text', 'natural_en', 'natural_ja'],
+  required: ['notes', 'natural_text', 'natural_en', 'natural_also'],
   properties: {
     notes: {
       type: 'array',
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['en', 'ja'],
-        properties: { en: { type: 'string' }, ja: { type: 'string' } },
+        required: ['en', 'also'],
+        properties: { en: { type: 'string' }, also: { type: 'string' } },
       },
     },
     natural_text: { type: 'string' },
     natural_en: { type: 'string' },
-    natural_ja: { type: 'string' },
+    natural_also: { type: 'string' },
   },
 }
 
-const FOLLOW_UP_RULES = `You are a friendly English coach for a Japanese speaker. They are asking a follow-up question about a correction of their English. Answer in the language of the question, briefly, with an example sentence when it helps. Write markdown with no preamble.`
+const FOLLOW_UP_RULES = `You are a friendly English coach. A learner of English is asking a follow-up question about a correction of their English. Answer in the language of the question, briefly, with an example sentence when it helps. Write markdown with no preamble.`
 
 type Kind = 'skip' | 'english' | 'mixed'
 type Checked = { corrected: string; items: Item[]; waitMs: number }
@@ -188,7 +196,7 @@ const proseOf = (text: string): string =>
     .trim()
 
 // What is worth a model call: enough English words, no pasted block, and
-// Japanese only as phrases inside English.
+// another script only as phrases inside English.
 const kindOf = (text: string): Kind => {
   if (text.length > MAX_CHARS || hasCode(text)) {
     return 'skip'
@@ -198,13 +206,13 @@ const kindOf = (text: string): Kind => {
     return 'skip'
   }
 
-  const japanese = count(text, /[\u3040-\u30ff\u3400-\u9fff]/g)
+  const other = count(text, /(?!\p{Script=Latin})\p{L}/gu)
 
-  if (japanese === 0) {
+  if (other === 0) {
     return 'english'
   }
 
-  return count(text, /[A-Za-z]/g) >= japanese * 2 ? 'mixed' : 'skip'
+  return count(text, /[A-Za-z]/g) >= other * 2 ? 'mixed' : 'skip'
 }
 
 const isItem = (value: unknown): value is Item => {
@@ -218,7 +226,7 @@ const isItem = (value: unknown): value is Item => {
     typeof item.before === 'string' &&
     typeof item.after === 'string' &&
     typeof item.category === 'string' &&
-    (item.kind === 'error' || item.kind === 'slip' || item.kind === 'japanese')
+    (item.kind === 'error' || item.kind === 'slip' || item.kind === 'phrase')
   )
 }
 
@@ -254,6 +262,10 @@ const parse = (text: string): { corrected: string; items: Item[] } | null => {
 const text = (value: unknown): string =>
   typeof value === 'string' ? value.trim() : ''
 
+// The second language's text, kept only when one was asked for.
+const also = (value: unknown): string =>
+  settings.alsoIn === '' ? '' : text(value)
+
 const parseNotes = (
   reply: string,
   size: number,
@@ -275,7 +287,7 @@ const parseNotes = (
 
     for (let at = 0; at < size; at += 1) {
       const one = (given[at] ?? {}) as Record<string, unknown>
-      notes.push({ en: text(one.en), ja: text(one.ja) })
+      notes.push({ en: text(one.en), also: also(one.also) })
     }
 
     const natural = text(data.natural_text)
@@ -288,7 +300,7 @@ const parseNotes = (
           : {
               text: natural,
               en: text(data.natural_en),
-              ja: text(data.natural_ja),
+              also: also(data.natural_also),
             },
     }
   } catch {
@@ -304,7 +316,7 @@ const isCloseTo = (original: string, corrected: string): boolean => {
 }
 
 const isOn = async ($: Engine): Promise<boolean> =>
-  (await read($, enabled)) ?? settings.isOnAtStart
+  settings.isAccepted && ((await read($, enabled)) ?? settings.isOnAtStart)
 
 const tail = (words: string, size: number): string =>
   words.length > size ? `...${words.slice(-size)}` : words
@@ -419,21 +431,6 @@ const record = async ($: Engine, review: Review) => {
     const log = Array.isArray(held) ? held : []
     log.push({ at: review.id, source: review.source, items: review.items })
     await $.store.set(LOG_KEY, log.slice(-LOG_MAX))
-
-    // The evaluation ends on a count of corrections: said once per count.
-    const goal = settings.reviewAfter
-
-    if (goal > 0 && log.length >= goal) {
-      const notifiedAt = (await $.store.get(NOTIFIED_KEY)) as unknown
-
-      if (notifiedAt !== goal) {
-        await $.store.set(NOTIFIED_KEY, goal)
-        $.ui.toast(
-          `${TITLE}: ${log.length} corrections recorded. Time to review the evaluation.`,
-          { timeoutMs: 20000 },
-        )
-      }
-    }
   } catch {
     // The record is a convenience: a store that cannot be written loses one entry.
   }
@@ -445,7 +442,7 @@ const explain = async ($: Engine, review: Review) => {
   try {
     const reply = await $.model.complete({
       model: settings.explainModel,
-      system: EXPLAIN_RULES,
+      system: explainRules(settings.alsoIn),
       prompt: `<original>\n${review.original}\n</original>\n<corrected>\n${review.corrected}\n</corrected>\n<changes>\n${JSON.stringify(review.items)}\n</changes>`,
       schema: EXPLAIN_SCHEMA,
       maxTokens: 2500,
@@ -480,7 +477,7 @@ const show = async ($: Engine, review: Review) => {
   void record($, review)
 
   const errors = review.items.filter(item => item.kind === 'error').length
-  const phrases = review.items.filter(item => item.kind === 'japanese').length
+  const phrases = review.items.filter(item => item.kind === 'phrase').length
   const notice = () =>
     $.ui.toast(
       `${TITLE}: ${review.items.length} correction(s). /${COMMAND} shows them.`,
@@ -515,7 +512,7 @@ const reviewOf = async (
     return null
   }
 
-  const hasFix = checked.items.some(item => item.kind !== 'japanese')
+  const hasFix = checked.items.some(item => item.kind !== 'phrase')
   const isRewritten =
     source === 'prompt' &&
     !isLate &&
@@ -594,12 +591,30 @@ const answer = async ($: Engine, question: string) => {
   )
 }
 
-const LABEL = { error: 'error', slip: 'slip', japanese: 'expression' } as const
+const LABEL = { error: 'error', slip: 'slip', phrase: 'expression' } as const
 
 export const register: Register = (on, options) => {
   settings = readSettings(options)
 
   on('session.start', async ($, e, next) => {
+    // Without consent the coach adds nothing but one notice, said once.
+    if (!settings.isAccepted) {
+      try {
+        if ((await $.store.get(NOTICED_KEY)) !== true) {
+          await $.store.set(NOTICED_KEY, true)
+          $.ui.toast(
+            `${TITLE} is inactive: turn on "Accept the usage cost" in its settings to use it.`,
+            { timeoutMs: 15000 },
+          )
+        }
+      } catch {
+        // The notice is a courtesy.
+      }
+
+      return next(e)
+    }
+
+    await $.store.set(NOTICED_KEY, false).catch(() => undefined)
     await $.command.register({
       name: COMMAND,
       description:
@@ -641,10 +656,8 @@ export const register: Register = (on, options) => {
         .get(LOG_KEY)
         .catch(() => undefined)) as unknown
       const recorded = Array.isArray(held) ? held.length : 0
-      const goal = settings.reviewAfter > 0 ? ` of ${settings.reviewAfter}` : ''
-
       return {
-        text: `${TITLE}: this session ${now.checks} check(s), ${now.failures} failed, ${now.late} past the ${settings.waitLimitMs / 1000} s limit, mean ${mean} ms, longest ${now.maxMs} ms. Corrections recorded so far: ${recorded}${goal}.`,
+        text: `${TITLE}: this session ${now.checks} check(s), ${now.failures} failed, ${now.late} past the ${settings.waitLimitMs / 1000} s limit, mean ${mean} ms, longest ${now.maxMs} ms. Corrections recorded so far: ${recorded}.`,
         isTextDisplayOnly: true as const,
       }
     }
@@ -812,9 +825,11 @@ export const register: Register = (on, options) => {
         <Box flexDirection="column" gap={1}>
           {heading('ENGLISH COACH')}
           <Text dimColor>
-            {isCoachOn
-              ? 'No corrections yet. Send a prompt in English.'
-              : `The coach is off. /${COMMAND} on turns it on.`}
+            {!settings.isAccepted
+              ? 'The coach is inactive: turn on "Accept the usage cost" in its settings.'
+              : isCoachOn
+                ? 'No corrections yet. Send a prompt in English.'
+                : `The coach is off. /${COMMAND} on turns it on.`}
           </Text>
         </Box>
       )
@@ -843,7 +858,7 @@ export const register: Register = (on, options) => {
           </Box>
           {shown.items.map((item, at) => {
             const note = shown.notes?.[at]
-            const isPhrase = item.kind === 'japanese'
+            const isPhrase = item.kind === 'phrase'
 
             return (
               <Box flexDirection="column">
@@ -857,7 +872,7 @@ export const register: Register = (on, options) => {
                   </Text>
                   <Text dimColor>{item.category}</Text>
                 </Box>
-                {row(isPhrase ? ' JA' : ' ✗', 'error', item.before, {
+                {row(isPhrase ? ' ·' : ' ✗', 'error', item.before, {
                   color: 'error',
                 })}
                 {row(isPhrase ? ' EN' : ' ✓', 'success', item.after, {
@@ -868,8 +883,8 @@ export const register: Register = (on, options) => {
                   note.en !== '' &&
                   row('', 'text', note.en)}
                 {note !== undefined &&
-                  note.ja !== '' &&
-                  row('', 'text', note.ja, { dimColor: true })}
+                  note.also !== '' &&
+                  row('', 'text', note.also, { dimColor: true })}
               </Box>
             )
           })}
@@ -887,8 +902,8 @@ export const register: Register = (on, options) => {
                 bold: true,
               })}
               {shown.natural.en !== '' && row('', 'text', shown.natural.en)}
-              {shown.natural.ja !== '' &&
-                row('', 'text', shown.natural.ja, { dimColor: true })}
+              {shown.natural.also !== '' &&
+                row('', 'text', shown.natural.also, { dimColor: true })}
             </Box>
           )}
           {turns.length > 0 && (

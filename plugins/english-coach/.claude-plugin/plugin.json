@@ -1,19 +1,38 @@
 {
   "name": "english-coach",
-  "version": "0.3.0",
-  "description": "Corrects the English of each prompt before it is sent and explains the corrections in a side pane. Calls a model on every English prompt, which costs usage.",
+  "version": "0.4.0",
+  "description": "For Claude Code. Before each English prompt is sent it makes one extra model call (billed to your usage, and the prompt waits for it) that corrects the prompt's English, sends the corrected text in its place, and explains the corrections in a side pane. Install only if you want that.",
+  "author": {
+    "name": "Masanao Ohba"
+  },
+  "repository": "https://github.com/masanao-ohba/skills",
+  "license": "MIT",
+  "keywords": ["mod", "coach", "english", "grammar", "language-learning"],
   "types": "./types/index.d.ts",
   "userConfig": {
+    "accept_cost": {
+      "type": "boolean",
+      "title": "Accept the usage cost",
+      "description": "english-coach makes one model call (default model haiku) before every English prompt is sent, which the prompt waits for, and one more (default model sonnet) to explain what it corrected, all billed to your Claude usage. It replaces your prompt with the corrected text, and keeps the phrases it corrected in a file on this machine. Turn this on to activate it. While it is off, the coach does nothing.",
+      "required": true,
+      "default": false
+    },
     "start_enabled": {
       "type": "boolean",
       "title": "On when a session starts",
       "description": "When on, every session starts with the coach correcting your English prompts. When off, a session starts with the coach off until you send /english-coach on.",
       "default": true
     },
+    "explain_also_in": {
+      "type": "string",
+      "title": "Explain also in",
+      "description": "A second language for the explanations, such as Japanese or Spanish: each explanation is then given in English and in that language. Leave it empty for English only.",
+      "default": ""
+    },
     "open_pane_on": {
       "type": "string",
       "title": "Open the pane by itself on",
-      "description": "When the pane opens without being asked: on one grammar or usage error, on two or more, or never. A Japanese phrase inside English opens it unless this is 'never'.",
+      "description": "When the pane opens without being asked: on one grammar or usage error, on two or more, or never. A phrase of another language inside English opens it unless this is 'never'.",
       "options": [
         "one error",
         "two errors",
@@ -38,12 +57,6 @@
       "title": "Longest wait for the check (seconds)",
       "description": "A prompt whose check takes longer than this is sent as typed; the corrections then appear in the pane only.",
       "default": 8
-    },
-    "review_after_corrections": {
-      "type": "number",
-      "title": "Notify after this many corrections",
-      "description": "Shows a notice once when this many corrections have been recorded, as the point to review how the coach is doing. 0 turns the notice off.",
-      "default": 100
     }
   }
 }
