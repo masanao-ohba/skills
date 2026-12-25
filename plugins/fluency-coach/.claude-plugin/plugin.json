@@ -1,6 +1,6 @@
 {
   "name": "fluency-coach",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "For Claude Code. After every completed response it makes one extra model call (billed to your usage) that reads the end of the conversation and, when it sees something worth changing in how you work with the assistant, opens a pane with one suggestion. Install only if you want that.",
   "author": {
     "name": "Masanao Ohba"
@@ -17,12 +17,11 @@
       "required": true,
       "default": false
     },
-    "advice_language": {
+    "suggest_also_in": {
       "type": "string",
-      "title": "Language of the suggestions",
-      "description": "English, or English with the same suggestion in Japanese under it.",
-      "options": ["English", "English and Japanese"],
-      "default": "English"
+      "title": "Suggest also in",
+      "description": "A second language for the suggestions, such as Japanese or Spanish: each suggestion is then given in English and in that language. Leave it empty for English only.",
+      "default": ""
     },
     "assess_model": {
       "type": "string",

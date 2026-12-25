@@ -25,6 +25,13 @@
       "description": "For Claude Code. Before each English prompt is sent it makes one extra model call (billed to your usage, and the prompt waits for it) that corrects the prompt's English, sends the corrected text in its place, and explains the corrections in a side pane. Install only if you want that.",
       "category": "productivity",
       "keywords": ["mod", "coach", "english", "grammar", "language-learning"]
+    },
+    {
+      "name": "fluency-coach",
+      "source": "./plugins/fluency-coach",
+      "description": "For Claude Code. After every completed response it makes one extra model call (billed to your usage) that reads the end of the conversation and, when it sees something worth changing in how you work with the assistant, opens a pane with one suggestion. Install only if you want that.",
+      "category": "productivity",
+      "keywords": ["mod", "coach", "ai-fluency", "prompting"]
     }
   ]
 }

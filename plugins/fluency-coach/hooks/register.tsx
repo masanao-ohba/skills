@@ -11,18 +11,20 @@ const TITLE = 'Fluency coach'
 type Settings = {
   // Their consent to the cost: nothing runs until it is given.
   isAccepted: boolean
-  hasJapanese: boolean
+  // A second language the suggestions are also given in; '' for English only.
+  alsoIn: string
   model: string
 }
 
-let settings: Settings = { isAccepted: false, hasJapanese: false, model: 'sonnet' }
+let settings: Settings = { isAccepted: false, alsoIn: '', model: 'sonnet' }
 
 const readSettings = (options: PluginOptions): Settings => {
   const model = options.assess_model
+  const also = options.suggest_also_in
 
   return {
     isAccepted: options.accept_cost === true,
-    hasJapanese: options.advice_language === 'English and Japanese',
+    alsoIn: typeof also === 'string' ? also.trim().slice(0, 40) : '',
     model:
       typeof model === 'string' && model.trim() !== '' ? model.trim() : 'sonnet',
   }
@@ -69,7 +71,8 @@ const SKILLS = `The four skills, and the parts of each ("aspect"):
 - "discernment": judging what came back. Aspects: "result" (is it right and fit for the purpose), "reasoning" (does the way the assistant got there hold), "behaviour" (does the way it works suit them), and saying exactly what is off instead of only that something is.
 - "diligence": owning the outcome. Aspects: "verification" (checking work before it is committed, published or sent to others), "openness" (being clear about the assistant's part to those it concerns), "choice" (deciding with care what to use the assistant for).`
 
-const assessRules = (hasJapanese: boolean): string => `You watch a person work with an AI coding assistant, and you coach the PERSON on how they work with it. You never judge the assistant's work for its own sake: a weak response matters only as evidence of what the person could have done differently.
+// `also` is the second language the person asked for, or '' for none.
+const assessRules = (also: string): string => `You watch a person work with an AI coding assistant, and you coach the PERSON on how they work with it. You never judge the assistant's work for its own sake: a weak response matters only as evidence of what the person could have done differently.
 
 ${SKILLS}
 
@@ -88,7 +91,7 @@ Return JSON only, with no code fence and no other text:
 - "advise": false when there is nothing worth saying; then every string is "" and "dimension" is "description".
 - "quote": the person's own words the suggestion is about, copied exactly, at most 160 characters; "" when the point is something they left unsaid.
 - "suggestion": what to do differently next time, in one or two plain, friendly sentences addressed to them as "you". Concrete to this exchange, not a general rule.
-- "translation": ${hasJapanese ? 'the same suggestion in natural Japanese.' : 'always "".'}
+- "translation": ${also === '' ? 'always "".' : `the same suggestion in natural ${also}.`}
 - "example": when the suggestion is about how something was worded, the person's message rewritten the way you suggest, in the language they wrote it in; otherwise "".
 Plain text only, no markdown.`
 
@@ -166,7 +169,7 @@ const parse = (reply: string): Found | 'none' | null => {
       aspect: words(data.aspect),
       quote: words(data.quote),
       suggestion,
-      translation: settings.hasJapanese ? words(data.translation) : '',
+      translation: settings.alsoIn === '' ? '' : words(data.translation),
       example: words(data.example),
     }
   } catch {
@@ -260,7 +263,7 @@ const assess = async ($: Engine) => {
       .join('\n')
     const reply = await $.model.complete({
       model: settings.model,
-      system: assessRules(settings.hasJapanese),
+      system: assessRules(settings.alsoIn),
       prompt: `<conversation>\n${conversation}\n</conversation>\n<already_suggested>\n${earlier}\n</already_suggested>`,
       schema: ASSESS_SCHEMA,
       maxTokens: 1500,

@@ -147,7 +147,7 @@ test('a finished response is read and a suggestion opens the pane', ON, async ($
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: 'DESCRIPTION' })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /Name the file/ })).toBeDefined()
-  // English only: the Japanese the model sent anyway is not shown.
+  // English only: what the model sent in another language is not shown.
   expect(await ui.find({ type: 'Text', text: /どのファイル/ })).toBeUndefined()
   await ui.unmount()
 
@@ -181,8 +181,8 @@ test('a subagent, an interrupted turn and a failed one are not read', ON, async 
 })
 
 test(
-  'set to English and Japanese, the suggestion is shown in both',
-  { options: { accept_cost: true, advice_language: 'English and Japanese' } },
+  'with a second language set, the suggestion is shown in both',
+  { options: { accept_cost: true, suggest_also_in: 'Japanese' } },
   async ($, on) => {
     const { systems, clock } = engine(on, () => ADVICE)
 

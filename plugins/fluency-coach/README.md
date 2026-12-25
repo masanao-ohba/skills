@@ -1,5 +1,9 @@
 # fluency-coach
 
+![version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmasanao-ohba%2Fskills%2Fmain%2Fplugins%2Ffluency-coach%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=blue)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](../../LICENSE)
+![Claude Code](https://img.shields.io/badge/Claude%20Code-supported-d97757)
+
 Coaches you, not the assistant. After each response Claude Code finishes, the coach reads the end
 of the conversation and, when it sees something specific you could do differently next time,
 opens a pane beside the conversation with one suggestion. Most responses get none.
@@ -22,9 +26,18 @@ It looks at four skills of working with AI: what you hand over (delegation), how
 > **It does nothing until you accept this** by turning on its option `Accept the usage cost`.
 > It never changes or blocks a prompt.
 
-> [!NOTE]
-> **Status: local prototype.** This plugin is not listed in the marketplace and is not published.
-> It runs under Claude Code only.
+## Install
+
+The plugin is a mod, a hooks module that runs inside Claude Code, so it needs a Claude Code
+version that runs mods and does not run under other agents.
+
+```bash
+claude plugin marketplace add masanao-ohba/skills
+claude plugin install fluency-coach@masanao-ohba --config accept_cost=true
+```
+
+Inside a session, `/plugin install fluency-coach --marketplace masanao-ohba/skills` installs it,
+and `Accept the usage cost` is then turned on in `/config` under the plugin's name.
 
 ## What you will see
 
@@ -83,10 +96,12 @@ failed one are not read.
 | Setting | Default | What it changes |
 | --- | --- | --- |
 | `accept_cost` (Accept the usage cost) | off | Your consent. While it is off the coach reads nothing, bills nothing and shows one notice |
-| `advice_language` (Language of the suggestions) | `English` | `English and Japanese` adds the same suggestion in Japanese under the English |
+| `suggest_also_in` (Suggest also in) | empty | A language, such as `Japanese` or `Spanish`: the same suggestion is added in that language under the English. Empty: English only |
 | `assess_model` (Model that reads the conversation) | `sonnet` | The model for the reading and for your follow-up questions |
 
-## Using it locally
+## Using it from a folder
+
+Without installing, for one session:
 
 ```bash
 claude --plugin-dir /path/to/plugins/fluency-coach
@@ -114,7 +129,7 @@ call no model.
 
 - A way to look back over the saved suggestions. They are recorded, and nothing reads them yet.
 - The pane has not been tried beside another plugin's pane, or outside a terminal.
-- A marketplace entry, an icon, and tests under the repository's `tests/` folder.
+- An icon.
 
 ## Credit
 

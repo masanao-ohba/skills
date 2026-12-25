@@ -13,7 +13,8 @@ skills.sh.
   of anything else (hooks) is `plugins/<plugin>/`.
 - Each skill is `skills/<plugin>/<skill>/SKILL.md`.
 - `tests/` holds the tests of plugins that have code. It is outside every plugin directory, so it
-  does not reach a user.
+  does not reach a user. A mod (a plugin whose `hooks/hooks.json` names a hooks module) is the
+  exception: `claude plugin test` reads its tests from the plugin's own `hooks/*.test.tsx`.
 
 ## Rules
 
@@ -48,6 +49,13 @@ After a change to a plugin's code, run its tests (standard library only):
 
 ```bash
 python3 -m unittest discover tests
+```
+
+For a mod, run its own checks instead:
+
+```bash
+claude plugin validate ./plugins/<plugin>
+claude plugin test ./plugins/<plugin>
 ```
 
 Validation does not prove a plugin loads. After a structural change, install the plugin and read
