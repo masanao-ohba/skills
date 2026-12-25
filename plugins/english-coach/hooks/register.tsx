@@ -315,6 +315,34 @@ const isCloseTo = (original: string, corrected: string): boolean => {
   return ratio > 0.7 && ratio < 1.4
 }
 
+// The check sometimes lists its fixes and returns the text as typed. Each
+// listed fix is then put in here, at the place its phrase has in the text as
+// typed. Left out: a fix whose phrase is not there, one whose place an
+// earlier fix already took, and one that would delete its phrase.
+const applied = (text: string, items: Item[]): string => {
+  const spans: { from: number; to: number; after: string }[] = []
+
+  for (const item of items) {
+    const from =
+      item.kind === 'phrase' || item.before === '' || item.after === ''
+        ? -1
+        : text.indexOf(item.before)
+    const to = from + item.before.length
+
+    if (from >= 0 && spans.every(span => to <= span.from || from >= span.to)) {
+      spans.push({ from, to, after: item.after })
+    }
+  }
+
+  // From the end, so that the places before a fix stay where they were.
+  return spans
+    .sort((a, b) => b.from - a.from)
+    .reduce(
+      (now, span) => now.slice(0, span.from) + span.after + now.slice(span.to),
+      text,
+    )
+}
+
 const isOn = async ($: Engine): Promise<boolean> =>
   settings.isAccepted && ((await read($, enabled)) ?? settings.isOnAtStart)
 
@@ -429,7 +457,12 @@ const record = async ($: Engine, review: Review) => {
   try {
     const held = (await $.store.get(LOG_KEY)) as unknown
     const log = Array.isArray(held) ? held : []
-    log.push({ at: review.id, source: review.source, items: review.items })
+    log.push({
+      at: review.id,
+      source: review.source,
+      items: review.items,
+      sent: review.isRewritten ? 'corrected' : 'typed',
+    })
     await $.store.set(LOG_KEY, log.slice(-LOG_MAX))
   } catch {
     // The record is a convenience: a store that cannot be written loses one entry.
@@ -513,18 +546,22 @@ const reviewOf = async (
   }
 
   const hasFix = checked.items.some(item => item.kind !== 'phrase')
+  const corrected =
+    hasFix && checked.corrected === text
+      ? applied(text, checked.items)
+      : checked.corrected
   const isRewritten =
     source === 'prompt' &&
     !isLate &&
     hasFix &&
-    checked.corrected !== text &&
-    isCloseTo(text, checked.corrected)
+    corrected !== text &&
+    isCloseTo(text, corrected)
 
   return {
     id: await $.clock.now(),
     source,
     original: text,
-    corrected: hasFix ? checked.corrected : text,
+    corrected: hasFix ? corrected : text,
     isRewritten,
     isLate,
     items: checked.items,

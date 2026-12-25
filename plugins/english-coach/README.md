@@ -22,9 +22,9 @@ simple English, and can be given in your own language as well.
 > - **It changes what you send.** When it finds a mistake, the corrected text takes the place of
 >   your prompt, on screen and in your prompt history. Your original wording is still passed to
 >   Claude beside it, so a correction that changes your meaning can be caught.
-> - **It keeps excerpts of your prompts.** The phrases it corrected, and how long each check took,
->   are saved in the plugin's own store file under your Claude Code configuration directory, on
->   this machine only.
+> - **It keeps excerpts of your prompts.** The phrases it corrected, whether the corrected text
+>   was sent, and how long each check took are saved in the plugin's own store file under your
+>   Claude Code configuration directory, on this machine only.
 >
 > **It does nothing until you accept this** by turning on its option `Accept the usage cost`.
 > Once accepted it is on in every session, unless you turn the `On when a session starts` setting
@@ -59,7 +59,8 @@ explanations in your own language too, set `Explain also in` there, for example 
 If the check fails, the prompt is sent as written. If it takes longer than 8 seconds, the prompt
 is sent as written and the check goes on: its corrections appear in the pane when it ends, marked
 `Sent as typed`. A correction that changes the length of the prompt by much is treated as a
-rewrite and is not applied.
+rewrite and is not applied. When the check lists corrections but returns the text as written,
+the listed corrections are put into the text one by one, except one that would delete a phrase.
 
 A prompt written in another language that uses the Latin alphabet (Spanish, German, ...) cannot
 be told from English without a model call: it is checked, and sent as written.
