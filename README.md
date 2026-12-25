@@ -6,7 +6,7 @@
 ![dialogue](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmasanao-ohba%2Fskills%2Fmain%2Fskills%2Fdialogue%2F.claude-plugin%2Fplugin.json&query=%24.version&label=dialogue&color=blue)
 ![dialogue-guard](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmasanao-ohba%2Fskills%2Fmain%2Fplugins%2Fdialogue-guard%2F.claude-plugin%2Fplugin.json&query=%24.version&label=dialogue--guard&color=blue)
 ![english-coach](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmasanao-ohba%2Fskills%2Fmain%2Fplugins%2Fenglish-coach%2F.claude-plugin%2Fplugin.json&query=%24.version&label=english--coach&color=blue)
-![fluency-coach](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmasanao-ohba%2Fskills%2Fmain%2Fplugins%2Ffluency-coach%2F.claude-plugin%2Fplugin.json&query=%24.version&label=fluency--coach&color=blue)
+![ai-fluency-coach](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmasanao-ohba%2Fskills%2Fmain%2Fplugins%2Fai-fluency-coach%2F.claude-plugin%2Fplugin.json&query=%24.version&label=fluency--coach&color=blue)
 
 Plugins for [Claude Code](https://code.claude.com) that make the conversation between a coding agent
 and its user go better: the agent works out what you are actually after, and hands you a
@@ -21,7 +21,7 @@ Each purpose is a separate plugin, so installing one never brings in another.
 | [`dialogue`](#dialogue) | Two skills, `align` and `ask`, that shape how the agent replies and how it asks you to decide. Works in any agent that reads skills. |
 | [`dialogue-guard`](#dialogue-guard) | Hooks that assess every completed response and lock a session that keeps failing to make progress. **Costs usage and can block prompts.** Claude Code and GitHub Copilot CLI. |
 | [`english-coach`](#english-coach) | A mod that corrects the English of each prompt before it is sent and explains the corrections in a side pane. **Costs usage and changes what you send.** Claude Code only. |
-| [`fluency-coach`](#fluency-coach) | A mod that reads each finished exchange and, when it sees something you could do differently, shows one suggestion in a side pane. **Costs usage.** Claude Code only. |
+| [`ai-fluency-coach`](#ai-fluency-coach) | A mod that reads each finished exchange and, when it sees something you could do differently, shows one suggestion in a side pane. **Costs usage.** Claude Code only. |
 
 ## Quick start
 
@@ -110,12 +110,12 @@ questions. Correct English is left alone, however plain or informal.
 claude plugin install english-coach@masanao-ohba --config accept_cost=true
 ```
 
-## fluency-coach
+## ai-fluency-coach
 
 > [!WARNING]
 > This plugin **costs usage** (one extra model call after every completed response) and **keeps
 > short quotes of your prompts** in a local file. It does nothing until you turn on its option
-> `Accept the usage cost`. Read [its README](./plugins/fluency-coach/README.md) first.
+> `Accept the usage cost`. Read [its README](./plugins/ai-fluency-coach/README.md) first.
 
 Coaches you, not the agent. After each response it reads the end of the conversation and, when
 it can point at something specific you could do differently next time, opens a pane with one
@@ -123,7 +123,7 @@ suggestion on what you hand over, how you ask, how you judge what comes back, or
 the outcome. Most responses get none. It never changes or blocks a prompt.
 
 ```bash
-claude plugin install fluency-coach@masanao-ohba --config accept_cost=true
+claude plugin install ai-fluency-coach@masanao-ohba --config accept_cost=true
 ```
 
 Both coaches are mods, hooks modules that run inside Claude Code, so they do not run under other

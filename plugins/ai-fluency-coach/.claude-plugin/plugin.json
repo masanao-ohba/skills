@@ -1,5 +1,5 @@
 {
-  "name": "fluency-coach",
+  "name": "ai-fluency-coach",
   "version": "0.2.0",
   "description": "For Claude Code. After every completed response it makes one extra model call (billed to your usage) that reads the end of the conversation and, when it sees something worth changing in how you work with the assistant, opens a pane with one suggestion. Install only if you want that.",
   "author": {
@@ -13,7 +13,7 @@
     "accept_cost": {
       "type": "boolean",
       "title": "Accept the usage cost",
-      "description": "fluency-coach makes one extra model call (default model sonnet) after every completed response, billed to your Claude usage, and keeps the suggestions it gives, each with a short quote of your prompt, in a file on this machine. Turn this on to activate it. While it is off, the coach does nothing.",
+      "description": "ai-fluency-coach makes one extra model call (default model sonnet) after every completed response, billed to your Claude usage, and keeps the suggestions it gives, each with a short quote of your prompt, in a file on this machine. Turn this on to activate it. While it is off, the coach does nothing.",
       "required": true,
       "default": false
     },

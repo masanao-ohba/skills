@@ -3,9 +3,9 @@ import type { EngineInterface, PluginOptions, Register } from 'claude-code'
 
 import type { Advice, ChatTurn, Dimension, Stats } from '../types'
 
-const PANE = 'fluency-coach'
-const COMMAND = 'fluency-coach'
-const TITLE = 'Fluency coach'
+const PANE = 'ai-fluency-coach'
+const COMMAND = 'ai-fluency-coach'
+const TITLE = 'AI fluency coach'
 
 // What the person can change in the settings menu (plugin.json `userConfig`).
 type Settings = {
@@ -52,15 +52,15 @@ const DIMENSIONS: readonly Dimension[] = [
 ]
 
 // null until the person switches it in this session.
-const enabled = atom({ plugin: 'fluency-coach', key: 'enabled' } as const, null)
-const given = atom({ plugin: 'fluency-coach', key: 'given' } as const, [], {
+const enabled = atom({ plugin: 'ai-fluency-coach', key: 'enabled' } as const, null)
+const given = atom({ plugin: 'ai-fluency-coach', key: 'given' } as const, [], {
   shape: 'given-1',
 })
-const chat = atom({ plugin: 'fluency-coach', key: 'chat' } as const, [], {
+const chat = atom({ plugin: 'ai-fluency-coach', key: 'chat' } as const, [], {
   shape: 'chat-1',
 })
 const stats = atom(
-  { plugin: 'fluency-coach', key: 'stats' } as const,
+  { plugin: 'ai-fluency-coach', key: 'stats' } as const,
   { assessed: 0, advised: 0, failed: 0 },
   { shape: 'stats-1' },
 )
@@ -487,7 +487,7 @@ export const register: Register = (on, options) => {
     if (shown === undefined) {
       return (
         <Box flexDirection="column" gap={1}>
-          {heading('FLUENCY COACH')}
+          {heading('AI FLUENCY COACH')}
           <Text dimColor>
             {!settings.isAccepted
               ? 'The coach is inactive: turn on "Accept the usage cost" in its settings.'

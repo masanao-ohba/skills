@@ -29,11 +29,11 @@ const NONE = JSON.stringify({
 })
 
 const PANE = {
-  plugin: 'fluency-coach',
+  plugin: 'ai-fluency-coach',
   component: 'Pane',
-  requestId: 'fluency-coach',
+  requestId: 'ai-fluency-coach',
   props: {
-    title: 'Fluency coach',
+    title: 'AI fluency coach',
     isFocused: false,
     bodyColumns: 40,
     placement: 'dock',
@@ -142,7 +142,7 @@ test('a finished response is read and a suggestion opens the pane', ON, async ($
   expect(prompts.length).toBe(1)
   expect(prompts[0]?.includes('Fix the previous one.')).toBe(true)
   expect(systems[0]?.includes('always ""')).toBe(true)
-  expect(opened).toEqual(['fluency-coach'])
+  expect(opened).toEqual(['ai-fluency-coach'])
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: 'DESCRIPTION' })).toBeDefined()
@@ -217,7 +217,7 @@ test('off for the session, no response is read', ON, async ($, on) => {
 
   await $.session.start(START)
   await $.command.run({
-    command: 'fluency-coach',
+    command: 'ai-fluency-coach',
     args: 'off',
     origin: { kind: 'composer' },
     presentation: { isFullscreen: false, columns: 120 },

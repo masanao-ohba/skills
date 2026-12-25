@@ -26,7 +26,7 @@ export type Stats = { assessed: number; advised: number; failed: number }
 
 declare module 'claude-code' {
   interface PluginState {
-    'fluency-coach': {
+    'ai-fluency-coach': {
       /** null until the person switches it in this session. */
       enabled: boolean | null
       /** This session's suggestions, the newest last. */

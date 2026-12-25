@@ -1,6 +1,6 @@
-# fluency-coach
+# ai-fluency-coach
 
-![version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmasanao-ohba%2Fskills%2Fmain%2Fplugins%2Ffluency-coach%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=blue)
+![version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmasanao-ohba%2Fskills%2Fmain%2Fplugins%2Fai-fluency-coach%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](../../LICENSE)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-supported-d97757)
 
@@ -33,10 +33,10 @@ version that runs mods and does not run under other agents.
 
 ```bash
 claude plugin marketplace add masanao-ohba/skills
-claude plugin install fluency-coach@masanao-ohba --config accept_cost=true
+claude plugin install ai-fluency-coach@masanao-ohba --config accept_cost=true
 ```
 
-Inside a session, `/plugin install fluency-coach --marketplace masanao-ohba/skills` installs it,
+Inside a session, `/plugin install ai-fluency-coach --marketplace masanao-ohba/skills` installs it,
 and `Accept the usage cost` is then turned on in `/config` under the plugin's name.
 
 ## What you will see
@@ -60,10 +60,10 @@ ASK THE COACH
   the suggestion is about wording).
 - Earlier suggestions of the session are listed under the newest one.
 - Type in the field at the foot of the pane to ask about the suggestion, or send
-  `/fluency-coach <question>`.
+  `/ai-fluency-coach <question>`.
 
 On a terminal narrower than the pane needs, a one-line notice appears instead, and
-`/fluency-coach` opens the pane.
+`/ai-fluency-coach` opens the pane.
 
 ## What it looks at
 
@@ -86,10 +86,10 @@ failed one are not read.
 
 | Command | What it does |
 | --- | --- |
-| `/fluency-coach` | Opens the pane with the last suggestion |
-| `/fluency-coach <question>` | Asks the coach about the last suggestion |
-| `/fluency-coach off` / `on` | Turns the coach off or on for this session |
-| `/fluency-coach stats` | Counts the responses read and the suggestions given |
+| `/ai-fluency-coach` | Opens the pane with the last suggestion |
+| `/ai-fluency-coach <question>` | Asks the coach about the last suggestion |
+| `/ai-fluency-coach off` / `on` | Turns the coach off or on for this session |
+| `/ai-fluency-coach stats` | Counts the responses read and the suggestions given |
 
 ## Settings
 
@@ -104,21 +104,21 @@ failed one are not read.
 Without installing, for one session:
 
 ```bash
-claude --plugin-dir /path/to/plugins/fluency-coach
+claude --plugin-dir /path/to/plugins/ai-fluency-coach
 ```
 
 To load it in every session, name the folder in the `env` block of `~/.claude/settings.json`
 (several folders are separated by `:`), and start a new session:
 
 ```json
-{ "env": { "CLAUDE_CODE_PLUGIN_DIRS": "/path/to/plugins/fluency-coach" } }
+{ "env": { "CLAUDE_CODE_PLUGIN_DIRS": "/path/to/plugins/ai-fluency-coach" } }
 ```
 
 ## Developing
 
 ```bash
-claude plugin validate plugins/fluency-coach
-claude plugin test plugins/fluency-coach
+claude plugin validate plugins/ai-fluency-coach
+claude plugin test plugins/ai-fluency-coach
 ```
 
 `hooks/register.tsx` is the whole plugin; `types/index.d.ts` declares the values it keeps for the
