@@ -2,13 +2,14 @@
 
 ![version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fmasanao-ohba%2Fskills%2Fmain%2Fplugins%2Fenglish-coach%2F.claude-plugin%2Fplugin.json&query=%24.version&label=version&color=blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](../../LICENSE)
-![Claude Code](https://img.shields.io/badge/Claude%20Code-supported-d97757)
+![Claude Code | Copilot CLI](https://img.shields.io/badge/Claude%20Code%20%7C%20Copilot%20CLI-supported-d97757)
 
-Turns the English prompts you send to Claude Code into English practice. Before a prompt is
-sent, the coach fixes its grammar and word-level mistakes, sends the corrected text to Claude, and
-explains each correction in a pane beside the conversation, where you can ask follow-up questions.
+Turns the English prompts you send to Claude Code or GitHub Copilot CLI into English practice. Before
+a prompt is sent, the coach fixes its grammar and word-level mistakes, sends the corrected text to the
+agent, and explains each correction: in a pane beside the conversation under Claude Code, in the
+conversation under Copilot CLI. You can ask it follow-up questions.
 
-It is for anyone who writes to Claude Code in English as a second language. Explanations are in
+It is for anyone who writes to a coding agent in English as a second language. Explanations are in
 simple English, and can be given in your own language as well.
 
 > [!WARNING]
@@ -16,24 +17,32 @@ simple English, and can be given in your own language as well.
 >
 > - **It costs usage and a little time.** Every English prompt you send waits for one model call
 >   (`haiku`) before it goes out: a few seconds, 8 at most. That call reads your prompt and the
->   end of what you and Claude said just before it. When it finds something, a second call
->   (`sonnet`) writes the explanation while Claude is already working. Each follow-up question
->   is one more `sonnet` call. All of these count against your Claude usage.
+>   end of what you and the agent said just before it. When it finds something, a second call
+>   (`sonnet`; `auto` under Copilot CLI) writes the explanation while the agent is already working.
+>   Each follow-up question is one more such call. All of these count against your Claude usage or
+>   your Copilot AI credits.
 > - **It changes what you send.** When it finds a mistake, the corrected text takes the place of
->   your prompt, on screen and in your prompt history. Your original wording is still passed to
->   Claude beside it, so a correction that changes your meaning can be caught.
+>   your prompt, under Claude Code also on screen and in your prompt history; under Copilot CLI the
+>   screen keeps your wording and a line under it says what was sent. Your original wording is still
+>   passed to the agent beside it, so a correction that changes your meaning can be caught.
 > - **It keeps excerpts of your prompts.** The phrases it corrected, whether the corrected text
->   was sent, and how long each check took are saved in the plugin's own store file under your
->   Claude Code configuration directory, on this machine only.
+>   was sent, and under Claude Code how long each check took, are saved in a file under your Claude
+>   Code or Copilot CLI configuration directory, on this machine only.
 >
-> **It does nothing until you accept this** by turning on its option `Accept the usage cost`.
-> Once accepted it is on in every session, unless you turn the `On when a session starts` setting
-> off. `/english-coach off` turns it off for the session.
+> **It does nothing until you accept this**: by turning on its option `Accept the usage cost` under
+> Claude Code, by writing one setting under Copilot CLI. Once accepted it is on in every session,
+> unless you turn the `On when a session starts` setting (`start_enabled`) off. `/english-coach off`
+> turns it off for the session.
 
 ## Install
 
-Requires Claude Code 2.1.287 or later. The plugin is a mod, a hooks module that runs inside
-Claude Code, so it does not run under other agents.
+The coach runs under the CLI you install it in and uses that CLI's models. Installed in both, it
+works in each on its own, with separate settings and records.
+
+### Claude Code
+
+Requires Claude Code 2.1.287 or later: under Claude Code the plugin is a mod, a hooks module that runs
+inside it.
 
 ```bash
 claude plugin marketplace add masanao-ohba/skills
@@ -44,9 +53,39 @@ Inside a session, `/plugin install english-coach --marketplace masanao-ohba/skil
 and `Accept the usage cost` is then turned on in `/config` under the plugin's name. To have the
 explanations in your own language too, set `Explain also in` there, for example to `Spanish`.
 
+### GitHub Copilot CLI
+
+Tried with Copilot CLI 1.0.129 on macOS. Under Copilot CLI the coach is an extension, and extensions
+are an experimental feature there: start the CLI once with `copilot --experimental` (it keeps the
+setting).
+
+```bash
+copilot plugin marketplace add masanao-ohba/skills
+copilot plugin install english-coach@masanao-ohba
+```
+
+Copilot CLI does not pass a plugin's options to it, so your consent is a setting you write
+yourself, in `~/.copilot/english-coach/config.json`:
+
+```json
+{
+  "accept_cost": true
+}
+```
+
+Until that key is `true` the coach calls no model, and says once that it is inactive. When a
+session starts, Copilot CLI asks whether to launch the extension; choose "Yes, and always allow" to
+be asked once per directory.
+
+To have the explanations in your own language too, add `"explain_also_in": "Spanish"`.
+
+The coach's calls run in a Copilot process of its own, with none of your settings, tools or
+instructions, so your sign-in must be one that such a process finds: the system keychain. A sign-in
+that exists only as a token variable is not passed to an extension.
+
 ## What it does to a prompt
 
-| You send | What Claude receives | The pane |
+| You send | What the agent receives | The pane |
 | --- | --- | --- |
 | English with a grammar or usage mistake | The corrected text, with your original beside it | Opens and explains each correction |
 | English with only a typo or a misheard word | The corrected text, with your original beside it | Does not open; `/english-coach` shows the fix |
@@ -55,6 +94,11 @@ explanations in your own language too, set `Explain also in` there, for example 
 | A slash command followed by English (`/ask I want to ...`) | The command as written: its arguments are never rewritten | Opens if the arguments have a mistake |
 | English around a code block | The prompt as written: nothing in it is rewritten | Opens if the text outside the code has a mistake |
 | A prompt mostly in a script other than the Latin alphabet (Japanese, Korean, Arabic, ...), a reply of fewer than four English words, or more than 4,000 characters (not counting code blocks) | The prompt as written | Nothing; no model call is made |
+
+Copilot CLI has no pane beside the conversation: where the table says that the pane opens, the
+explanation appears in the conversation instead, and the agent does not see it. A prompt that was
+corrected always gets the line `sent as: ...`, also for a typo. Prompts of a `copilot -p` run, and those
+autopilot writes itself, are left alone.
 
 If the check fails, the prompt is sent as written. If it takes longer than 8 seconds, the prompt
 is sent as written and the check goes on: its corrections appear in the pane when it ends, marked
@@ -76,10 +120,10 @@ be told from English without a model call: it is checked, and sent as written.
 
 A word that is grammatical but is not the word you meant (`interpret` for `interact`) is fixed
 only when the conversation just before the prompt makes the intended word clear. The check reads
-the end of Claude's last reply and of your last prompt for that, and leaves the word alone when in
+the end of the agent's last reply and of your last prompt for that, and leaves the word alone when in
 doubt.
 
-## The pane
+## The pane (Claude Code)
 
 ```
 CORRECTIONS (1)
@@ -114,7 +158,7 @@ appears instead, and `/english-coach` opens the pane at any width.
 
 | Command | What it does |
 | --- | --- |
-| `/english-coach` | Opens the pane on the last correction |
+| `/english-coach` | Shows the last correction (under Claude Code, opens the pane) |
 | `/english-coach <question>` | Asks the coach about the last correction |
 | `/english-coach off` | Turns the coach off until the session ends |
 | `/english-coach on` | Turns it back on |
@@ -122,8 +166,11 @@ appears instead, and `/english-coach` opens the pane at any width.
 
 ## Settings
 
-The settings are in Claude Code's settings menu (`/config`), under the plugin's name. A change
-takes effect at once.
+A change takes effect at once.
+
+### Claude Code
+
+The settings are in the settings menu (`/config`), under the plugin's name.
 
 | Setting | Default | What it changes |
 | --- | --- | --- |
@@ -135,15 +182,34 @@ takes effect at once.
 | Model for explanations | `sonnet` | The model that explains and answers follow-up questions |
 | Longest wait for the check (seconds) | 8 | Past it, the prompt is sent as written and the corrections appear in the pane only |
 
+### GitHub Copilot CLI
+
+The settings are the keys of `~/.copilot/english-coach/config.json`. Write only the ones you change. A
+file that is not valid JSON, or has an unknown key or a value of the wrong type, turns the coach off,
+and `/english-coach` says why.
+
+| Key | Default | What it changes |
+| --- | --- | --- |
+| `accept_cost` | `false` | Your consent |
+| `start_enabled` | `true` | `false`: a session starts with the coach off until you send `/english-coach on` |
+| `explain_also_in` | `""` | A language each explanation is also given in |
+| `show_on` | `"one error"` | `"two errors"`: one error gives a one-line notice instead of the explanation. `"never"`: the explanation is shown only when you send `/english-coach` |
+| `check_model` | `"claude-haiku-5.5"` | The model a prompt waits for |
+| `explain_model` | `"auto"` | The model that explains and answers follow-up questions |
+| `check_timeout_seconds` | `8` | Past it, the prompt is sent as written and the corrections are shown later |
+
+A model your plan does not have is replaced by `auto`.
+
 ## Using it from a folder
 
 Without installing, for one session:
 
 ```bash
 claude --plugin-dir /path/to/plugins/english-coach
+copilot --experimental --plugin-dir /path/to/plugins/english-coach
 ```
 
-For every session, name the folder in the `env` block of `~/.claude/settings.json`:
+For every Claude Code session, name the folder in the `env` block of `~/.claude/settings.json`:
 
 ```json
 { "env": { "CLAUDE_CODE_PLUGIN_DIRS": "/path/to/plugins/english-coach" } }
@@ -154,11 +220,18 @@ For every session, name the folder in the `env` block of `~/.claude/settings.jso
 ```bash
 claude plugin validate plugins/english-coach
 claude plugin test plugins/english-coach
+node --test tests/coaches.test.mjs
 ```
 
-`hooks/register.tsx` is the whole plugin; `types/index.d.ts` declares the values it keeps for the
-session; `.claude-plugin/plugin.json` declares the settings; `hooks/register.test.tsx` holds its
-tests, which answer the model calls themselves and call no model.
+| Path | What it is |
+| --- | --- |
+| `core/coach.mjs` | Which prompts are read, what the model is asked and how its answer is read; used under both CLIs |
+| `hooks/register.tsx`, `types/index.d.ts` | The Claude Code mod and the values it keeps for the session |
+| `copilot/english-coach/` | The Copilot CLI extension; its settings are in `session.mjs` |
+| `.claude-plugin/plugin.json`, `.github/plugin/plugin.json` | The manifests of the two CLIs, with one version; the first declares the mod's settings |
+
+The mod's tests are in `hooks/register.test.tsx`, the extension's in the repository's `tests/`. Both
+answer the model calls themselves and call no model.
 
 ## Not done yet
 

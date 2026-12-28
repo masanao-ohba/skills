@@ -20,8 +20,8 @@ Each purpose is a separate plugin, so installing one never brings in another.
 |---|---|
 | [`dialogue`](#dialogue) | Two skills, `align` and `ask`, that shape how the agent replies and how it asks you to decide. Works in any agent that reads skills. |
 | [`dialogue-guard`](#dialogue-guard) | Hooks that assess every completed response and lock a session that keeps failing to make progress. **Costs usage and can block prompts.** Claude Code and GitHub Copilot CLI. |
-| [`english-coach`](#english-coach) | A mod that corrects the English of each prompt before it is sent and explains the corrections in a side pane. **Costs usage and changes what you send.** Claude Code only. |
-| [`ai-fluency-coach`](#ai-fluency-coach) | A mod that reads each finished exchange and, when it sees something you could do differently, shows one suggestion in a side pane. **Costs usage.** Claude Code only. |
+| [`english-coach`](#english-coach) | A coach that corrects the English of each prompt before it is sent and explains the corrections. **Costs usage and changes what you send.** Claude Code and GitHub Copilot CLI. |
+| [`ai-fluency-coach`](#ai-fluency-coach) | A coach that reads each finished exchange and, when it sees something you could do differently, shows one suggestion. **Costs usage.** Claude Code and GitHub Copilot CLI. |
 
 ## Quick start
 
@@ -50,8 +50,8 @@ npx skills@latest add masanao-ohba/skills --skill align --skill ask
 ```
 
 This copies the skills into your project as files you own. To update, run
-`npx skills@latest update`. skills.sh carries skills only, so `dialogue-guard` is not available
-this way; under Copilot CLI it installs as a plugin, see [dialogue-guard](#dialogue-guard).
+`npx skills@latest update`. skills.sh carries skills only, so `dialogue-guard` and the two coaches are
+not available this way; under Copilot CLI they install as plugins, see their sections below.
 
 Pick one route. Installing through both Claude Code and skills.sh gives you every skill twice.
 
@@ -98,27 +98,31 @@ It is never installed along with `dialogue`; it is always this separate, deliber
 > This plugin **costs usage** (one model call before every English prompt is sent, which the
 > prompt waits for, and one more to explain what it corrected), **changes what you send** (the
 > corrected text takes the place of your prompt) and **keeps the phrases it corrected** in a
-> local file. It does nothing until you turn on its option `Accept the usage cost`. Read
+> local file. It does nothing until you accept the cost in its settings. Read
 > [its README](./plugins/english-coach/README.md) first.
 
-For anyone who writes to Claude Code in English as a second language. Grammar and word-level
-mistakes in a prompt are fixed before Claude reads it, and a pane beside the conversation
-explains each correction, in English and optionally in your own language, and answers follow-up
-questions. Correct English is left alone, however plain or informal.
+For anyone who writes to a coding agent in English as a second language. Grammar and word-level
+mistakes in a prompt are fixed before the agent reads it, and each correction is explained, in English
+and optionally in your own language, in a pane beside the conversation (Claude Code) or in the
+conversation (Copilot CLI). The coach answers follow-up questions. Correct English is left alone, however plain or informal.
 
 ```bash
 claude plugin install english-coach@masanao-ohba --config accept_cost=true
 ```
 
+Under Copilot CLI, `copilot plugin marketplace add masanao-ohba/skills` and
+`copilot plugin install english-coach@masanao-ohba`, then accept the cost in
+`~/.copilot/english-coach/config.json` as [its README](./plugins/english-coach/README.md) describes.
+
 ## ai-fluency-coach
 
 > [!WARNING]
 > This plugin **costs usage** (one extra model call after every completed response) and **keeps
-> short quotes of your prompts** in a local file. It does nothing until you turn on its option
-> `Accept the usage cost`. Read [its README](./plugins/ai-fluency-coach/README.md) first.
+> short quotes of your prompts** in a local file. It does nothing until you accept the cost in its
+> settings. Read [its README](./plugins/ai-fluency-coach/README.md) first.
 
 Coaches you, not the agent. After each response it reads the end of the conversation and, when
-it can point at something specific you could do differently next time, opens a pane with one
+it can point at something specific you could do differently next time, shows one
 suggestion on what you hand over, how you ask, how you judge what comes back, or how you own
 the outcome. Most responses get none. It never changes or blocks a prompt.
 
@@ -126,8 +130,18 @@ the outcome. Most responses get none. It never changes or blocks a prompt.
 claude plugin install ai-fluency-coach@masanao-ohba --config accept_cost=true
 ```
 
-Both coaches are mods, hooks modules that run inside Claude Code, so they do not run under other
-agents.
+Under Copilot CLI, `copilot plugin marketplace add masanao-ohba/skills` and
+`copilot plugin install ai-fluency-coach@masanao-ohba`, then accept the cost in
+`~/.copilot/ai-fluency-coach/config.json` as [its README](./plugins/ai-fluency-coach/README.md) describes.
+
+## Which agent runs what
+
+| | Claude Code | GitHub Copilot CLI | Codex CLI, Gemini CLI |
+|---|---|---|---|
+| `dialogue` | Plugin | Through skills.sh | Through skills.sh |
+| `dialogue-guard` | Hooks | Hooks | No |
+| `english-coach` | Mod; explains in a side pane | Extension (experimental there); explains in the conversation | No: their prompt hooks can add to a prompt but not replace it |
+| `ai-fluency-coach` | Mod; suggests in a side pane | Extension (experimental there); suggests in the conversation | Not yet |
 
 ## Repository layout
 
@@ -140,7 +154,9 @@ skills/<plugin>/.claude-plugin/plugin.json   what that skills plugin ships
 skills/<plugin>/<skill>/SKILL.md             one skill
 plugins/<plugin>/                            a plugin that is not a set of skills (hooks, a mod)
 plugins/<plugin>/hooks/*.test.tsx            a mod's tests, read there by `claude plugin test`
-tests/                                       tests of the other plugins that have code; not shipped
+plugins/<plugin>/.github/plugin/plugin.json  its manifest for Copilot CLI, where that one differs
+plugins/<plugin>/copilot/                    its Copilot CLI extension
+tests/                                       tests of the other code: hooks, extensions; not shipped
 ```
 
 The rules the repository keeps to are in [CLAUDE.md](./CLAUDE.md).

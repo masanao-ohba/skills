@@ -22,7 +22,7 @@
     {
       "name": "english-coach",
       "source": "./plugins/english-coach",
-      "description": "For Claude Code. Before each English prompt is sent it makes one extra model call (billed to your usage, and the prompt waits for it) that corrects the prompt's English, sends the corrected text in its place, and explains the corrections in a side pane. Install only if you want that.",
+      "description": "For Claude Code and GitHub Copilot CLI. Before each English prompt is sent it makes one extra model call (billed to your usage, and the prompt waits for it) that corrects the prompt's English, sends the corrected text in its place, and explains the corrections beside or in the conversation. Install only if you want that.",
       "category": "productivity",
       "keywords": ["mod", "coach", "english", "grammar", "language-learning"]
     },

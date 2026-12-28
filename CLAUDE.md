@@ -11,6 +11,8 @@ skills.sh.
 - Each plugin is one directory with its own `.claude-plugin/plugin.json`; the marketplace
   entry's `source` points at that directory. A plugin of skills is `skills/<plugin>/`; a plugin
   of anything else (hooks) is `plugins/<plugin>/`.
+- A plugin whose Copilot CLI side is an extension has a second manifest,
+  `.github/plugin/plugin.json`, with the same version. Code both agents use is in `core/`.
 - Each skill is `skills/<plugin>/<skill>/SKILL.md`.
 - `tests/` holds the tests of plugins that have code. It is outside every plugin directory, so it
   does not reach a user. A mod (a plugin whose `hooks/hooks.json` names a hooks module) is the
@@ -49,6 +51,7 @@ After a change to a plugin's code, run its tests (standard library only):
 
 ```bash
 python3 -m unittest discover tests
+node --test tests/coaches.test.mjs
 ```
 
 For a mod, run its own checks instead:

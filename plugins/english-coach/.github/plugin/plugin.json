@@ -1,0 +1,12 @@
+{
+  "name": "english-coach",
+  "version": "0.5.0",
+  "description": "For GitHub Copilot CLI. Before each English prompt is sent it makes one extra model call (billed to your Copilot AI credits, and the prompt waits for it) that corrects the prompt's English, sends the corrected text in its place, and explains the corrections in the conversation. Install only if you want that.",
+  "author": {
+    "name": "Masanao Ohba"
+  },
+  "repository": "https://github.com/masanao-ohba/skills",
+  "license": "MIT",
+  "keywords": ["extension", "coach", "english", "grammar", "language-learning"],
+  "extensions": "./copilot"
+}
