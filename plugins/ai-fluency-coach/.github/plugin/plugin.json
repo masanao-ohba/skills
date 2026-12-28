@@ -1,0 +1,12 @@
+{
+  "name": "ai-fluency-coach",
+  "version": "0.3.0",
+  "description": "For GitHub Copilot CLI. After every completed response it makes one extra model call (billed to your Copilot AI credits) that reads the end of the conversation and, when it sees something worth changing in how you work with the assistant, shows one suggestion under the response. Install only if you want that.",
+  "author": {
+    "name": "Masanao Ohba"
+  },
+  "repository": "https://github.com/masanao-ohba/skills",
+  "license": "MIT",
+  "keywords": ["extension", "coach", "ai-fluency", "prompting"],
+  "extensions": "./copilot"
+}

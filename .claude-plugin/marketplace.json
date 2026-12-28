@@ -29,7 +29,7 @@
     {
       "name": "ai-fluency-coach",
       "source": "./plugins/ai-fluency-coach",
-      "description": "For Claude Code. After every completed response it makes one extra model call (billed to your usage) that reads the end of the conversation and, when it sees something worth changing in how you work with the assistant, opens a pane with one suggestion. Install only if you want that.",
+      "description": "For Claude Code and GitHub Copilot CLI. After every completed response it makes one extra model call (billed to your usage) that reads the end of the conversation and, when it sees something worth changing in how you work with the assistant, shows one suggestion. Install only if you want that.",
       "category": "productivity",
       "keywords": ["mod", "coach", "ai-fluency", "prompting"]
     }
