@@ -11,6 +11,9 @@ import {
   EXPLAIN_TIMEOUT_MS,
   FOLLOW_UP_RULES,
   TITLE,
+  adviceOf,
+  adviceRules,
+  askedIn,
   checkPrompt,
   contextOf,
   explainPrompt,
@@ -28,6 +31,7 @@ import {
 } from '../core/coach.mjs'
 import type { Checked, Row } from '../core/coach.mjs'
 import type {
+  Advice,
   Another,
   ChatTurn,
   Natural,
@@ -102,10 +106,13 @@ const NOTICED_KEY = 'inactiveNoticed'
 // null until the person switches it in this session: the setting decides.
 const enabled = atom({ plugin: 'english-coach', key: 'enabled' } as const, null)
 const last = atom({ plugin: 'english-coach', key: 'last' } as const, null, {
-  shape: 'review-6',
+  shape: 'review-7',
 })
 const chat = atom({ plugin: 'english-coach', key: 'chat' } as const, [], {
   shape: 'chat-1',
+})
+const advice = atom({ plugin: 'english-coach', key: 'advice' } as const, null, {
+  shape: 'advice-1',
 })
 const stats = atom(
   { plugin: 'english-coach', key: 'stats' } as const,
@@ -267,11 +274,18 @@ const explain = async ($: Engine, review: Review) => {
 const show = async ($: Engine, review: Review) => {
   await update($, last, () => review)
   await update($, chat, () => [])
-  void record($, review)
+  // The pane is the newest correction's again.
+  await update($, advice, () => null)
+
+  if (review.items.length > 0) {
+    void record($, review)
+  }
 
   const notice = () =>
     $.ui.toast(
-      `${TITLE}: ${review.items.length} correction(s). /${COMMAND} shows them.`,
+      review.items.length === 0
+        ? `${TITLE}: no mistakes found. /${COMMAND} shows more.`
+        : `${TITLE}: ${review.items.length} correction(s). /${COMMAND} shows them.`,
     )
   const worth = isWorthShowing(review, settings.openOn)
 
@@ -287,6 +301,10 @@ const show = async ($: Engine, review: Review) => {
   $.clock.after(0, () => void explain($, review))
 }
 
+// A check the person asked to see has no result to show.
+const tellFailed = ($: Engine) =>
+  $.ui.toast(`${TITLE}: the check failed, so there is nothing to show.`)
+
 // Shows a check the prompt did not wait for, once it ends.
 const showLater = (
   $: Engine,
@@ -294,12 +312,22 @@ const showLater = (
   source: Review['source'],
   result: Promise<Checked | null>,
   isLate: boolean,
+  isAsked: boolean,
 ) => {
   void result
     .then(async checked =>
-      reviewOf({ id: await $.clock.now(), text, source, checked, isLate }),
+      reviewOf({
+        id: await $.clock.now(),
+        text,
+        source,
+        checked,
+        isLate,
+        isAsked,
+      }),
     )
-    .then(found => (found === null ? undefined : show($, found)))
+    .then(found =>
+      found !== null ? show($, found) : isAsked ? tellFailed($) : undefined,
+    )
     .catch(() => undefined)
 }
 
@@ -341,6 +369,34 @@ const answer = async ($: Engine, question: string) => {
   )
 }
 
+// Writes the look back over the record that `/english-coach review` asked for.
+const advise = async ($: Engine, id: number, prompt: string) => {
+  let text = ''
+
+  try {
+    const reply = await $.model.complete({
+      model: settings.explainModel,
+      system: adviceRules(settings.alsoIn),
+      prompt,
+      maxTokens: 3000,
+      timeoutMs: EXPLAIN_TIMEOUT_MS,
+    })
+
+    text = reply.isAnswered ? reply.text.trim() : ''
+  } catch {
+    text = ''
+  }
+
+  // A newer look back, or a newer correction, may have taken the pane.
+  await update($, advice, (now: Advice | null) =>
+    now === null || now.id !== id
+      ? now
+      : text === ''
+        ? { ...now, status: 'failed' as const }
+        : { ...now, text, status: 'done' as const },
+  )
+}
+
 const LABEL = { error: 'error', slip: 'slip', phrase: 'expression' } as const
 
 export const register: Register = (on, options) => {
@@ -368,8 +424,8 @@ export const register: Register = (on, options) => {
     await $.command.register({
       name: COMMAND,
       description:
-        'Show the last English correction in a pane, or ask the coach a question about it; "on" / "off" switches the coach for this session, "stats" shows how long the checks took',
-      argumentHint: '[on|off|stats|<question>]',
+        'Show the last English correction in a pane, or ask the coach a question about it; "on" / "off" switches the coach for this session, "stats" shows how long the checks took, "review" says which mistakes keep coming back in the recorded corrections. Inside a message, after its first word, it asks for that message\'s check to be shown whatever it finds',
+      argumentHint: '[on|off|stats|review|<question>]',
     })
 
     if (await isOn($)) {
@@ -412,6 +468,38 @@ export const register: Register = (on, options) => {
       }
     }
 
+    if (word === 'review') {
+      const about = adviceOf(
+        await $.store.get(LOG_KEY).catch(() => undefined),
+      )
+
+      if (about === null) {
+        return {
+          text: `${TITLE}: no corrections are recorded yet, so there is nothing to look back on.`,
+          isTextDisplayOnly: true as const,
+        }
+      }
+
+      const id = await $.clock.now()
+      await update($, advice, () => ({
+        id,
+        status: 'writing' as const,
+        text: '',
+        corrections: about.corrections,
+        prompts: about.prompts,
+      }))
+      $.clock.after(0, () => void advise($, id, about.prompt))
+      void $.ui.open({ id: PANE, title: TITLE }).catch(() => undefined)
+
+      return {
+        text: `${TITLE}: reading ${about.corrections} correction(s) from ${about.prompts} prompt(s); the advice is on its way to the pane.`,
+        isTextDisplayOnly: true as const,
+      }
+    }
+
+    // The pane goes back from a look back to the last correction.
+    await update($, advice, () => null)
+
     // Anything else after the name is a question about the last correction.
     if (word !== '') {
       const question = e.args.trim()
@@ -445,7 +533,7 @@ export const register: Register = (on, options) => {
   on('prompt.submit', async ($, e, next) => {
     const isTyped = e.origin.kind === 'composer' || e.origin.kind === 'bridge'
 
-    if (!isTyped || e.isMeta === true || !(await isOn($))) {
+    if (!isTyped || e.isMeta === true || !settings.isAccepted) {
       return next(e)
     }
 
@@ -454,7 +542,11 @@ export const register: Register = (on, options) => {
     if (e.command !== undefined) {
       const args = e.command.args
 
-      if (e.command.name !== COMMAND && kindOf(args) !== 'skip') {
+      if (
+        e.command.name !== COMMAND &&
+        kindOf(args) !== 'skip' &&
+        (await isOn($))
+      ) {
         $.clock.after(0, () => {
           void check($, args)
             .then(({ checked, late }) =>
@@ -464,29 +556,6 @@ export const register: Register = (on, options) => {
                 'command',
                 late ?? Promise.resolve(checked),
                 false,
-              ),
-            )
-            .catch(() => undefined)
-        })
-      }
-
-      return next(e)
-    }
-
-    // A prompt with a code block goes as typed, for what is quoted from it
-    // to stay the person's own: the prose around the code is only read.
-    if (hasCode(e.text)) {
-      const prose = proseOf(e.text)
-
-      if (kindOf(prose) !== 'skip') {
-        $.clock.after(0, () => {
-          void check($, prose)
-            .then(({ checked, late }) =>
-              showLater(
-                $,
-                prose,
-                'code',
-                late ?? Promise.resolve(checked),
                 false,
               ),
             )
@@ -497,11 +566,48 @@ export const register: Register = (on, options) => {
       return next(e)
     }
 
-    if (kindOf(e.text) === 'skip') {
+    // The command's name in the message asks for this check to be shown: it
+    // is made with the coach off and for a prompt it would pass over, and
+    // the prompt goes on without the name.
+    const { text, isAsked } = askedIn(e.text)
+
+    if (!isAsked && !(await isOn($))) {
       return next(e)
     }
 
-    const text = e.text
+    const typed = isAsked ? { ...e, text } : e
+    const isRead = (words: string) =>
+      isAsked ? words.trim() !== '' : kindOf(words) !== 'skip'
+
+    // A prompt with a code block goes as typed, for what is quoted from it
+    // to stay the person's own: the prose around the code is only read.
+    if (hasCode(text)) {
+      const prose = proseOf(text)
+
+      if (isRead(prose)) {
+        $.clock.after(0, () => {
+          void check($, prose)
+            .then(({ checked, late }) =>
+              showLater(
+                $,
+                prose,
+                'code',
+                late ?? Promise.resolve(checked),
+                false,
+                isAsked,
+              ),
+            )
+            .catch(() => undefined)
+        })
+      }
+
+      return next(typed)
+    }
+
+    if (!isRead(text)) {
+      return next(typed)
+    }
+
     const { checked, late } = await check($, text).catch(() => ({
       checked: null,
       late: undefined,
@@ -510,9 +616,9 @@ export const register: Register = (on, options) => {
     // Past the wait limit the prompt goes as typed; the check ends by
     // itself and its corrections reach the pane.
     if (late !== undefined) {
-      showLater($, text, 'prompt', late, true)
+      showLater($, text, 'prompt', late, true, isAsked)
 
-      return next(e)
+      return next(typed)
     }
 
     const found = reviewOf({
@@ -521,28 +627,34 @@ export const register: Register = (on, options) => {
       source: 'prompt',
       checked,
       isLate: false,
+      isAsked,
     })
 
     if (found === null) {
-      return next(e)
+      if (isAsked) {
+        tellFailed($)
+      }
+
+      return next(typed)
     }
 
     await show($, found)
 
     if (!found.isRewritten) {
-      return next(e)
+      return next(typed)
     }
 
     return next({
-      ...e,
+      ...typed,
       text: found.corrected,
-      context: [...(e.context ?? []), noteFor(found.original)],
+      context: [...(typed.context ?? []), noteFor(found.original)],
     })
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const { Box, Text, Markdown, Input } = $.ui.resolve(e)
     const shown = await read($, last)
+    const lookBack = await read($, advice)
     const turns = await read($, chat)
     const isCoachOn = await isOn($)
 
@@ -571,6 +683,29 @@ export const register: Register = (on, options) => {
         {words}
       </Text>
     )
+
+    if (lookBack !== null) {
+      return (
+        <Box flexDirection="column" gap={1} overflowY="scroll" paddingRight={3}>
+          <Box flexDirection="column">
+            {heading('WHAT KEEPS COMING BACK')}
+            <Text dimColor>
+              {`From ${lookBack.corrections} correction(s) in ${lookBack.prompts} prompt(s)`}
+            </Text>
+          </Box>
+          {lookBack.status === 'writing' && (
+            <Text dimColor>Reading your corrections...</Text>
+          )}
+          {lookBack.status === 'failed' && (
+            <Text color="warning">
+              {`The advice could not be written. /${COMMAND} review asks again.`}
+            </Text>
+          )}
+          {lookBack.status === 'done' && <Markdown text={lookBack.text} />}
+          <Text dimColor>{`/${COMMAND} shows the last correction again.`}</Text>
+        </Box>
+      )
+    }
 
     if (shown === null) {
       return (
@@ -608,6 +743,11 @@ export const register: Register = (on, options) => {
             {heading(`CORRECTIONS (${shown.items.length})`)}
             <Text dimColor>{state}</Text>
           </Box>
+          {shown.items.length === 0 && (
+            <Text color="success" bold>
+              No mistakes found.
+            </Text>
+          )}
           {shown.items.map((item, at) => {
             const note = shown.notes?.[at]
             const isPhrase = item.kind === 'phrase'
@@ -641,9 +781,13 @@ export const register: Register = (on, options) => {
             )
           })}
           {shown.status === 'explaining' && (
-            <Text dimColor>Writing the explanation...</Text>
+            <Text dimColor>
+              {shown.items.length === 0
+                ? 'Looking for a more natural way to say it...'
+                : 'Writing the explanation...'}
+            </Text>
           )}
-          {shown.status === 'failed' && (
+          {shown.status === 'failed' && shown.items.length > 0 && (
             <Text color="warning">The explanation could not be written.</Text>
           )}
           {shown.natural !== null && (

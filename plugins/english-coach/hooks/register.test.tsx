@@ -448,6 +448,160 @@ test(
   },
 )
 
+const CLEAN_TEXT = 'Please fix the bug in this file now.'
+const CLEAN = JSON.stringify({ corrected: CLEAN_TEXT, items: [] })
+const START = { cwd: '/', surface: 'terminal', isInteractive: true } as const
+// The command as the person runs it, with what the engine stamps on it.
+const typed = (args: string) =>
+  ({
+    command: 'english-coach',
+    args,
+    origin: { kind: 'composer' },
+    presentation: { isFullscreen: true, columns: 200 },
+  }) as const
+
+test(
+  "the command's name in a message shows its check though nothing was found, and is not sent",
+  ON,
+  async ($, on) => {
+    const { entered, opened, models, clock } = engine(on, model =>
+      model === 'haiku'
+        ? CLEAN
+        : JSON.stringify({
+            ...JSON.parse(NOTES),
+            notes: [],
+            natural_text: 'Could you fix the bug in this file now?',
+          }),
+    )
+
+    await $.session.start(START)
+    await $.prompt.submit({
+      text: CLEAN_TEXT,
+      origin: { kind: 'composer' },
+      wait: false,
+    })
+    await clock.settle()
+
+    expect(opened.length).toBe(0)
+
+    await $.prompt.submit({
+      text: `${CLEAN_TEXT} /english-coach`,
+      origin: { kind: 'composer' },
+      wait: false,
+    })
+    await clock.settle()
+
+    expect(entered[1]?.text).toBe(CLEAN_TEXT)
+    expect(entered[1]?.context).toBeUndefined()
+    expect(opened.length).toBe(1)
+    expect(models).toEqual(['haiku', 'haiku', 'sonnet'])
+
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    expect(await ui.find({ type: 'Text', text: /CORRECTIONS \(0\)/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /No mistakes found/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Could you fix the bug/ })).toBeDefined()
+    await ui.unmount()
+  },
+)
+
+test(
+  "the command's name in a message has it checked with the coach off, however short, and corrected",
+  { options: { accept_cost: true, start_enabled: false, open_pane_on: 'never' } },
+  async ($, on) => {
+    const { entered, opened, models, clock } = engine(on, model =>
+      model === 'haiku' ? ONE_ERROR : NOTES,
+    )
+
+    await $.session.start(START)
+    await $.prompt.submit({
+      text: `${ONE_ERROR_TEXT} /english-coach`,
+      origin: { kind: 'composer' },
+      wait: false,
+    })
+    await $.prompt.submit({
+      text: 'looks good /english-coach',
+      origin: { kind: 'composer' },
+      wait: false,
+    })
+    await $.prompt.submit({
+      text: ONE_ERROR_TEXT,
+      origin: { kind: 'composer' },
+      wait: false,
+    })
+    await clock.settle()
+
+    expect(entered[0]?.text).toBe('Please fix the bug in this file now.')
+    expect(entered[0]?.context?.[0]?.includes(ONE_ERROR_TEXT)).toBe(true)
+    expect(entered[0]?.context?.[0]?.includes('/english-coach')).toBe(false)
+    expect(entered[1]?.text).toBe('looks good')
+    expect(entered[2]?.text).toBe(ONE_ERROR_TEXT)
+    expect(opened.length).toBe(2)
+    expect(models.filter(model => model === 'haiku').length).toBe(2)
+  },
+)
+
+test(
+  "a check asked for by the command's name that fails says so, and the prompt goes without the name",
+  ON,
+  async ($, on) => {
+    const { entered, opened, toasts, clock } = engine(on, () => null)
+
+    await $.session.start(START)
+    await $.prompt.submit({
+      text: `${CLEAN_TEXT} /english-coach`,
+      origin: { kind: 'composer' },
+      wait: false,
+    })
+    await clock.settle()
+
+    expect(entered[0]?.text).toBe(CLEAN_TEXT)
+    expect(opened.length).toBe(0)
+    expect(toasts.some(one => one.includes('the check failed'))).toBe(true)
+  },
+)
+
+test('review reads the recorded corrections into the pane, and the next correction takes it back', ON, async ($, on) => {
+  const { models, prompts, opened, clock } = engine(on, model =>
+    model === 'haiku'
+      ? ONE_ERROR
+      : models.length === 2
+        ? NOTES
+        : '### Articles\nA singular countable noun needs one.',
+  )
+
+  await $.session.start(START)
+
+  const empty = await $.command.run(typed('review'))
+  expect(empty.text?.includes('no corrections are recorded yet')).toBe(true)
+  expect(models.length).toBe(0)
+
+  await $.prompt.submit({
+    text: ONE_ERROR_TEXT,
+    origin: { kind: 'composer' },
+    wait: false,
+  })
+  await clock.settle()
+
+  const run = await $.command.run(typed('review'))
+  await clock.settle()
+
+  expect(run.text?.includes('1 correction(s) from 1 prompt(s)')).toBe(true)
+  expect(prompts[2]?.includes('[error, article] fix bug → fix the bug')).toBe(true)
+  expect(opened.length).toBe(2)
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /WHAT KEEPS COMING BACK/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /From 1 correction/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /CORRECTIONS/ })).toBeUndefined()
+  await ui.unmount()
+
+  await $.command.run(typed(''))
+
+  const back = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await back.find({ type: 'Text', text: /CORRECTIONS \(1\)/ })).toBeDefined()
+  await back.unmount()
+})
+
 test('without consent nothing is checked, and one notice says so', async ($, on) => {
   const { entered, models, toasts, commands } = engine(on, () => ONE_ERROR)
   const start = { cwd: '/', surface: 'terminal', isInteractive: true } as const

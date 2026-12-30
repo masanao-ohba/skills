@@ -29,7 +29,10 @@ export type Natural = { text: string; en: string; also: string }
  */
 export type Another = { before: string; after: string; en: string; also: string }
 
-/** The last checked prompt that had something to show. */
+/**
+ * The last checked prompt that had something to show, or whose check the
+ * person asked to see: that one may have no items.
+ */
 export type Review = {
   id: number
   /** `code`: a prompt with a code block, of which only the prose was read. */
@@ -39,6 +42,8 @@ export type Review = {
   isRewritten: boolean
   /** The check outlasted the wait: the prompt went as typed. */
   isLate: boolean
+  /** The person put the command's name in the message: shown whatever was found. */
+  isAsked: boolean
   items: Item[]
   /** What was said just before the prompt, as the check read it; '' for none. */
   context: string
@@ -47,6 +52,19 @@ export type Review = {
   another: Another | null
   status: 'explaining' | 'done' | 'failed'
   waitMs: number
+}
+
+/**
+ * A look back over the recorded corrections: which mistakes come back, and
+ * how to stop making them. `text` is markdown, '' until it is written.
+ */
+export type Advice = {
+  id: number
+  status: 'writing' | 'done' | 'failed'
+  text: string
+  /** How many corrections it was written from, and from how many prompts. */
+  corrections: number
+  prompts: number
 }
 
 /** One follow-up question asked in the pane; `a` is null while it is answered. */
@@ -67,6 +85,7 @@ declare module 'claude-code' {
       enabled: boolean | null
       last: Shaped<Review | null>
       chat: Shaped<ChatTurn[]>
+      advice: Shaped<Advice | null>
       stats: Shaped<Stats>
     }
   }

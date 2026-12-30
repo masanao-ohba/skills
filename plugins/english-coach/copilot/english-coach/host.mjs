@@ -67,6 +67,15 @@ export const createLog = dir => {
 
   return {
     count: () => lines().length,
+    // What was kept, oldest first; a line that cannot be read is left out.
+    entries: () =>
+      lines().flatMap(line => {
+        try {
+          return [JSON.parse(line)]
+        } catch {
+          return []
+        }
+      }),
     add: entry => {
       try {
         mkdirSync(dir, { recursive: true })

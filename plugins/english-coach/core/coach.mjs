@@ -115,7 +115,37 @@ export const EXPLAIN_SCHEMA = {
 
 export const FOLLOW_UP_RULES = `You are a friendly English coach. A learner of English is asking a follow-up question about a correction of their English. Answer in the language of the question, briefly, with an example sentence when it helps. Write markdown with no preamble.`
 
+// `also` is the second language the person asked for, or '' for none.
+export const adviceRules = also => `You are a friendly English coach. A learner of English writes to a coding assistant, and each message was checked before it was sent. You get <counts>, how many corrections were made in each category, and <corrections>, the corrections themselves, oldest first, one per line: [kind, category] the phrase as written → the phrase as fixed. Kind "error" is a grammar or usage mistake, "slip" a typo or a misheard word, "phrase" a phrase of another language with natural English for it.
+
+Say which mistakes this learner keeps making and how to stop making them.
+
+- Give at most five patterns, the most frequent first. A pattern is one underlying cause that several corrections share ("no article before a singular countable noun"), not just the name of a category. Leave out what happened once or twice.
+- For each pattern: a short name as a heading, the rule in one or two sentences of simple English, two or three of the learner's own corrections quoted from the list as written → as fixed, and one tip for noticing it while writing.
+- Mention slips only when the same word comes back, and phrases only when the learner reaches for the same kind of expression again.
+- End with one line that says which pattern to practise first.
+- Use only what is in the list. Invent no example and no number.
+- ${also === '' ? 'Write in simple English only.' : `Write in simple English, and after each rule, each tip and the last line say the same in natural ${also}.`}
+
+Be encouraging and brief. Write markdown with no preamble.`
+
+// The most recent corrections a look back reads.
+const ADVICE_ITEMS = 400
+
 const count = (text, pattern) => text.match(pattern)?.length ?? 0
+
+// The command's name inside a message, after its first word, asks for that
+// message's check to be shown whatever it finds. (At the start of a message
+// it is the command itself.) The mark is taken out of what is sent.
+const ASKED = new RegExp(`[ \t]*(?<!\S)/${COMMAND}(?!\S)`, 'g')
+
+export const askedIn = text => {
+  const rest = text.replace(ASKED, '')
+
+  return rest === text
+    ? { text, isAsked: false }
+    : { text: rest.trim(), isAsked: true }
+}
 
 export const hasCode = text => text.includes('```')
 
@@ -300,8 +330,9 @@ export const followUpPrompt = (review, turns, question) => {
 }
 
 // What a check found, as it is shown and explained; null when there is nothing to show.
-export const reviewOf = ({ id, text, source, checked, isLate }) => {
-  if (checked === null || checked.items.length === 0) {
+// A check the person asked for is shown also when it found nothing.
+export const reviewOf = ({ id, text, source, checked, isLate, isAsked = false }) => {
+  if (checked === null || (checked.items.length === 0 && !isAsked)) {
     return null
   }
 
@@ -323,6 +354,7 @@ export const reviewOf = ({ id, text, source, checked, isLate }) => {
       corrected !== text &&
       isCloseTo(text, corrected),
     isLate,
+    isAsked,
     items: checked.items,
     context: checked.context ?? '',
     notes: null,
@@ -335,6 +367,10 @@ export const reviewOf = ({ id, text, source, checked, isLate }) => {
 
 // Whether a review is shown without being asked for (`true`), only announced ('notice'), or neither.
 export const isWorthShowing = (review, openOn) => {
+  if (review.isAsked) {
+    return true
+  }
+
   const errors = review.items.filter(item => item.kind === 'error').length
   const phrases = review.items.filter(item => item.kind === 'phrase').length
 
@@ -347,6 +383,45 @@ export const isWorthShowing = (review, openOn) => {
   }
 
   return false
+}
+
+// What a look back over the record asks the model, with how much it is asked about; null when the
+// record has no correction. `entries` are what `recordOf` kept, oldest first.
+export const adviceOf = entries => {
+  const items = []
+  let prompts = 0
+
+  // From the newest back, whole prompts, until there are enough.
+  for (const entry of [...(Array.isArray(entries) ? entries : [])].reverse()) {
+    const found = Array.isArray(entry?.items) ? entry.items.filter(isItem) : []
+
+    if (found.length > 0 && items.length < ADVICE_ITEMS) {
+      items.unshift(...found)
+      prompts += 1
+    }
+  }
+
+  if (items.length === 0) {
+    return null
+  }
+
+  const counts = {}
+
+  for (const item of items) {
+    const name = item.kind === 'error' ? item.category : `${item.kind}: ${item.category}`
+    counts[name] = (counts[name] ?? 0) + 1
+  }
+
+  const one = words => words.replace(/\s+/g, ' ').trim()
+  const lines = items.map(
+    item => `[${item.kind}, ${one(item.category)}] ${one(item.before)} → ${one(item.after)}`,
+  )
+
+  return {
+    prompts,
+    corrections: items.length,
+    prompt: `<counts>\n${JSON.stringify(counts)}\n</counts>\n<corrections>\n${lines.join('\n')}\n</corrections>`,
+  }
 }
 
 // What the agent is told beside a corrected prompt.

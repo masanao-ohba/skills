@@ -33,6 +33,7 @@ export const FOLLOW_UP_RULES: string
 export const explainRules: (also: string) => string
 export const hasCode: (text: string) => boolean
 export const proseOf: (text: string) => string
+export const askedIn: (text: string) => { text: string; isAsked: boolean }
 export const kindOf: (text: string) => 'skip' | 'english' | 'mixed'
 export const parse: (
   reply: string,
@@ -60,10 +61,15 @@ export const reviewOf: (found: {
   source: Review['source']
   checked: Checked | null
   isLate: boolean
+  isAsked?: boolean
 }) => Review | null
 export const isWorthShowing: (
   review: Review,
   openOn: 'one error' | 'two errors' | 'never',
 ) => boolean | 'notice'
+export const adviceRules: (also: string) => string
+export const adviceOf: (
+  entries: unknown,
+) => { prompts: number; corrections: number; prompt: string } | null
 export const noteFor: (original: string) => string
 export const recordOf: (review: Review) => Record<string, unknown>

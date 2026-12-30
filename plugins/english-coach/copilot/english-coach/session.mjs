@@ -9,6 +9,9 @@ import {
   EXPLAIN_TIMEOUT_MS,
   FOLLOW_UP_RULES,
   TITLE,
+  adviceOf,
+  adviceRules,
+  askedIn,
   checkPrompt,
   explainPrompt,
   explainRules,
@@ -57,6 +60,7 @@ const outcomeOf = review =>
 const shown = review =>
   [
     `**${TITLE}** · ${outcomeOf(review)}`,
+    ...(review.items.length === 0 ? ['No mistakes found.'] : []),
     ...review.items.map((item, at) => {
       const note = review.notes?.[at]
 
@@ -86,7 +90,7 @@ const shown = review =>
             ...(review.another.also === '' ? [] : [plain(review.another.also)]),
           ].join('\n'),
         ]),
-    ...(review.status === 'failed'
+    ...(review.status === 'failed' && review.items.length > 0
       ? ['The explanation could not be fetched.']
       : []),
   ].join('\n\n')
@@ -227,7 +231,10 @@ export const createCoach = ({ settings, complete, events, say, log, path, now = 
   const show = async review => {
     last = review
     turns = []
-    log.add(recordOf(review))
+
+    if (review.items.length > 0) {
+      log.add(recordOf(review))
+    }
 
     if (review.isRewritten) {
       await say(`**${TITLE}** · sent as: ${plain(review.corrected)}`)
@@ -255,63 +262,82 @@ export const createCoach = ({ settings, complete, events, say, log, path, now = 
   }
 
   // Shows a check the prompt did not wait for, once it ends.
-  const showLater = (text, source, result, isLate) =>
+  const showLater = (text, source, result, isLate, isAsked) =>
     void result
-      .then(checked => reviewOf({ id: now(), text, source, checked, isLate }))
-      .then(review => (review === null ? undefined : show(review)))
+      .then(checked => reviewOf({ id: now(), text, source, checked, isLate, isAsked }))
+      .then(review => (review !== null ? show(review) : isAsked ? tellFailed() : undefined))
       .catch(() => undefined)
+
+  // A check the person asked to see has no result to show.
+  const tellFailed = () => say(`${TITLE}: the check failed, so there is nothing to show.`)
 
   /** What the prompt hook answers for a prompt: its replacement, or undefined to leave it as typed. */
   const onPrompt = async prompt => {
     const { isAccepted, isOn } = current()
 
-    if (!isAccepted || !isOn) {
+    if (!isAccepted) {
       return undefined
     }
 
-    const { text, isOwn } = typedIn(prompt)
+    // The command's name in the message asks for this check to be shown: it is made with the coach off
+    // and for a prompt it would pass over, and the prompt goes on without the name.
+    const typed = typedIn(prompt)
+    const { isOwn } = typed
+    const { text, isAsked } = isOwn ? askedIn(typed.text) : { text: typed.text, isAsked: false }
+
+    if (!isAsked && !isOn) {
+      return undefined
+    }
+
+    const asTyped = isAsked ? { modifiedPrompt: text } : undefined
+    const isRead = words => (isAsked ? words.trim() !== '' : kindOf(words) !== 'skip')
 
     // What follows a skill's name, and a prompt with a code block, go as typed: their English is only
     // read, after the prompt went on.
     if (!isOwn || hasCode(text)) {
       const prose = isOwn ? proseOf(text) : text
 
-      if (kindOf(prose) !== 'skip') {
+      if (isRead(prose)) {
         showLater(
           prose,
           isOwn ? 'code' : 'command',
           check(prose).then(({ checked, late }) => late ?? checked),
           false,
+          isAsked,
         )
       }
 
-      return undefined
+      return asTyped
     }
 
-    if (kindOf(text) === 'skip') {
-      return undefined
+    if (!isRead(text)) {
+      return asTyped
     }
 
     const { checked, late } = await check(text)
 
     // Past the wait limit the prompt goes as typed; the check ends by itself and is shown then.
     if (late !== null) {
-      showLater(text, 'prompt', late, true)
+      showLater(text, 'prompt', late, true, isAsked)
 
-      return undefined
+      return asTyped
     }
 
-    const review = reviewOf({ id: now(), text, source: 'prompt', checked, isLate: false })
+    const review = reviewOf({ id: now(), text, source: 'prompt', checked, isLate: false, isAsked })
 
     if (review === null) {
-      return undefined
+      if (isAsked) {
+        await tellFailed()
+      }
+
+      return asTyped
     }
 
     await show(review)
 
     return review.isRewritten
       ? { modifiedPrompt: review.corrected, additionalContext: noteFor(review.original) }
-      : undefined
+      : asTyped
   }
 
   const answer = async question => {
@@ -341,6 +367,32 @@ export const createCoach = ({ settings, complete, events, say, log, path, now = 
     return `${TITLE}: no answer came back. Please ask again.`
   }
 
+  // A look back over the record: which mistakes keep coming back.
+  const advise = async () => {
+    const about = adviceOf(log.entries())
+
+    if (about === null) {
+      return `${TITLE}: no corrections are recorded yet, so there is nothing to look back on.`
+    }
+
+    try {
+      const reply = await complete({
+        model: current().explainModel,
+        system: adviceRules(current().alsoIn),
+        prompt: about.prompt,
+        timeoutMs: EXPLAIN_TIMEOUT_MS,
+      })
+
+      if (reply.trim() !== '') {
+        return `**${TITLE}** · what keeps coming back, from ${about.corrections} correction(s) in ${about.prompts} prompt(s)\n\n${reply.trim()}`
+      }
+    } catch {
+      // The sentence below says it.
+    }
+
+    return `${TITLE}: the advice could not be written. Please ask again.`
+  }
+
   /** What the command shows for what was typed after its name. */
   const command = async args => {
     const word = args.trim().toLowerCase()
@@ -360,6 +412,10 @@ export const createCoach = ({ settings, complete, events, say, log, path, now = 
       const mean = stats.checks === 0 ? 0 : Math.round(stats.totalMs / stats.checks)
 
       return `${TITLE}: this session ${stats.checks} check(s), ${stats.failures} failed, ${stats.late} past the ${state.waitLimitMs / 1000} s limit, mean ${mean} ms, longest ${stats.maxMs} ms. Corrections recorded so far: ${log.count()}.`
+    }
+
+    if (word === 'review') {
+      return advise()
     }
 
     if (word !== '') {

@@ -95,6 +95,7 @@ that exists only as a token variable is not passed to an extension.
 | English with a phrase of another language in it | The prompt as written (mistakes in the English part are fixed) | Opens and gives natural English for the phrase |
 | A slash command followed by English (`/ask I want to ...`) | The command as written: its arguments are never rewritten | Opens if the arguments have a mistake |
 | English around a code block | The prompt as written: nothing in it is rewritten | Opens if the text outside the code has a mistake |
+| Any prompt with `/english-coach` in it after its first word | The prompt without that name, corrected if a mistake was found | Always opens: the corrections, or `No mistakes found.` ([Asking for a check](#asking-for-a-check)) |
 | A prompt mostly in a script other than the Latin alphabet (Japanese, Korean, Arabic, ...), a reply of fewer than four English words, or more than 4,000 characters (not counting code blocks) | The prompt as written | Nothing; no model call is made |
 
 Copilot CLI has no pane beside the conversation: where the table says that the pane opens, the
@@ -124,6 +125,28 @@ A word that is grammatical but is not the word you meant (`interpret` for `inter
 only when the conversation just before the prompt makes the intended word clear. The check reads
 the end of the agent's last reply and of your last prompt for that, and leaves the word alone when in
 doubt.
+
+## Asking for a check
+
+When the coach says nothing, you cannot tell whether your English was right, the check failed, or
+the prompt was passed over. To be told, put the command's name anywhere in the message after its
+first word, for example at the end:
+
+```
+Could you look into why the build fails on CI? /english-coach
+```
+
+- The name is taken out, and the rest is sent to the agent, corrected if a mistake was found.
+- The result is always shown, whatever `Open the pane by itself on` (`show_on`) says. When nothing
+  was found it reads `No mistakes found.`, with a more natural version and another way to say part
+  of it when there is one.
+- It works while the coach is off, and for a prompt the coach would pass over: a short reply, a
+  long one, one mostly in another script. A prompt with a code block is still sent as written.
+- A check that fails says so.
+- It costs what any check costs: one call, and one more for the explanation.
+
+A message that starts with `/english-coach` is the command (see [Commands](#commands)), not a
+check. The name is not looked for in what follows another slash command.
 
 ## The pane (Claude Code)
 
@@ -161,7 +184,8 @@ Two sections may follow the corrections, each only when there is something to sa
   says what is different.
 
 Both are written with the end of the conversation before the prompt in view, neither is sent to
-the agent, and both come with a correction: a prompt in which nothing was found gets neither. In the terminal the reply field stays at the foot of the
+the agent, and both come with a correction: a prompt in which nothing was found gets neither,
+unless you [asked for its check](#asking-for-a-check). In the terminal the reply field stays at the foot of the
 pane and the rest scrolls; in the desktop app and VS Code the whole pane scrolls.
 
 To ask a question about the last correction, do one of these:
@@ -173,6 +197,21 @@ To ask a question about the last correction, do one of these:
 In a terminal narrower than 144 columns a pane that opens by itself is not drawn; a short notice
 appears instead, and `/english-coach` opens the pane at any width.
 
+## Looking back
+
+`/english-coach review` reads the corrections recorded so far and says which mistakes keep coming
+back: up to five patterns, each with its rule, your own corrections as examples and a tip for
+noticing it, and which one to practise first. With `Explain also in` set, the rules and tips are
+given in that language too.
+
+- It reads the newest 400 corrections of the record on this machine: the corrected phrases and
+  their kind, as they were kept. The record holds no whole prompt and none of the explanations,
+  so it says nothing about style.
+- It is one more model call (the model for explanations), made only when you ask.
+- Under Claude Code the advice takes the pane until the next correction, or until you send
+  `/english-coach`; under Copilot CLI it appears in the conversation.
+- Claude Code and Copilot CLI keep separate records, and each looks back over its own.
+
 ## Commands
 
 | Command | What it does |
@@ -181,6 +220,8 @@ appears instead, and `/english-coach` opens the pane at any width.
 | `/english-coach <question>` | Asks the coach about the last correction |
 | `/english-coach off` | Turns the coach off until the session ends |
 | `/english-coach on` | Turns it back on |
+| `... /english-coach` inside a message, after its first word | [Asks for that message's check](#asking-for-a-check) to be shown, whatever it finds |
+| `/english-coach review` | [Looks back](#looking-back) over the recorded corrections and says which mistakes keep coming back |
 | `/english-coach stats` | Shows how many prompts were checked in this session, how long the checks took, and how many corrections have been recorded in all |
 
 ## Settings
@@ -254,7 +295,6 @@ answer the model calls themselves and call no model.
 
 ## Not done yet
 
-- A way to look back over the saved corrections. They are recorded, and nothing reads them yet.
 - The pane and the reply field have been tried in a terminal only.
 - An icon.
 

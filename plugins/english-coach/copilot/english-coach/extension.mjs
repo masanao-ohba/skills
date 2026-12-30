@@ -32,7 +32,7 @@ session = await joinSession({
     {
       name: COMMAND,
       description:
-        'Show the last English correction, or ask the coach about it: [on|off|stats|<question>]',
+        'Show the last English correction, or ask the coach about it: [on|off|stats|review|<question>]. Inside a message, after its first word, it asks for that message\'s check to be shown whatever it finds',
       handler: async ({ args }) => {
         await session.log(await coach.command(args))
       },

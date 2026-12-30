@@ -41,7 +41,7 @@ const run = ({ createCoach, DEFAULTS }, { config = {}, replies = [], events = []
     },
     events: async () => events,
     say: async text => void said.push(text),
-    log: { add: entry => logged.push(entry), count: () => logged.length },
+    log: { add: entry => logged.push(entry), count: () => logged.length, entries: () => logged },
     path: '/config.json',
     now: () => (at += 1),
   })
@@ -231,6 +231,55 @@ test('english: without consent or with the start setting off nothing is checked'
   const { coach } = run(english, { config: { start_enabled: false }, replies: [CHECKED, NOTES] })
   await coach.command('on')
   assert.equal((await coach.onPrompt(TYPED)).modifiedPrompt, FIXED)
+})
+
+test("english: the command's name in a message shows its check whatever it finds, and is not sent", async () => {
+  const CLEAN = 'the tests have been failing since yesterday'
+  const more = { ...NOTES, notes: [], natural_text: 'The tests have failed since yesterday.' }
+  const clean = run(english, { config: { start_enabled: false, show_on: 'never' }, replies: [{ corrected: CLEAN, items: [] }, more] })
+  assert.deepEqual(await clean.coach.onPrompt(`${CLEAN} /english-coach`), { modifiedPrompt: CLEAN })
+  await settled()
+  assert.match(clean.said[0], /No mistakes found\.\n\n★ More natural/)
+  assert.equal(clean.logged.length, 0)
+  assert.equal(await clean.coach.onPrompt(CLEAN), undefined)
+  assert.equal(clean.asked.length, 2)
+
+  const wrong = run(english, { replies: [CHECKED, NOTES] })
+  const answer = await wrong.coach.onPrompt(`${TYPED} /english-coach`)
+  assert.equal(answer.modifiedPrompt, FIXED)
+  assert.doesNotMatch(answer.additionalContext, /english-coach/)
+
+  const short = run(english, { replies: [{ corrected: 'yes please', items: [] }, NOTES] })
+  assert.deepEqual(await short.coach.onPrompt('yes please /english-coach'), { modifiedPrompt: 'yes please' })
+  assert.equal(short.asked[0].prompt.includes('<message>\nyes please\n</message>'), true)
+
+  const failed = run(english, { replies: [new Error('x')] })
+  assert.deepEqual(await failed.coach.onPrompt(`${CLEAN} /english-coach`), { modifiedPrompt: CLEAN })
+  assert.match(failed.said[0], /the check failed/)
+
+  const unaccepted = run(english, { config: { accept_cost: false } })
+  assert.equal(await unaccepted.coach.onPrompt(`${CLEAN} /english-coach`), undefined)
+  assert.equal(unaccepted.asked.length, 0)
+})
+
+test('english: review reads the recorded corrections and says what keeps coming back', async () => {
+  const none = run(english)
+  assert.match(await none.coach.command('review'), /no corrections are recorded yet/)
+  assert.equal(none.asked.length, 0)
+
+  const { coach, asked } = run(english, { config: { explain_also_in: 'Japanese' }, replies: [CHECKED, NOTES, () => '### Agreement\nUse a plural verb.'] })
+  await coach.onPrompt(TYPED)
+  await settled()
+  const told = await coach.command('review')
+  assert.match(told, /what keeps coming back, from 1 correction\(s\) in 1 prompt\(s\)\n\n### Agreement/)
+  assert.match(asked[2].system, /natural Japanese/)
+  assert.match(asked[2].prompt, /<counts>\n\{"agreement":1\}/)
+  assert.match(asked[2].prompt, /\[error, agreement\] test are fail → tests have been failing/)
+
+  const failed = run(english, { replies: [CHECKED, NOTES, new Error('x')] })
+  await failed.coach.onPrompt(TYPED)
+  await settled()
+  assert.match(await failed.coach.command('review'), /could not be written/)
 })
 
 // ----------------------------------------------------------------------------- host and model
