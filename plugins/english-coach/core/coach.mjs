@@ -64,22 +64,35 @@ export const CHECK_SCHEMA = {
 }
 
 // `also` is the second language the person asked for, or '' for none.
-export const explainRules = also => `You are a friendly English coach for someone who is practising English while working with a coding assistant. You get their original message, the corrected message, and the list of changes already made.
+export const explainRules = also => `You are a friendly English coach for someone who is practising English while working with a coding assistant. You get their original message, the corrected message, and the list of changes already made. You may also get <context>: what the assistant and the writer said just before the message.
 
 Return JSON only, with no code fence and no other text:
-{"notes": [{"en": string, "also": string}], "natural_text": string, "natural_en": string, "natural_also": string}
+{"notes": [{"en": string, "also": string}], "natural_text": string, "natural_en": string, "natural_also": string, "another_before": string, "another_after": string, "another_en": string, "another_also": string}
 
 - "notes" has exactly one entry per change, in the order given. "en" says why in one or two sentences of simple English. Do not repeat the before and after phrases as a heading: they are shown beside your note.
 - For a change of kind "phrase", "en" explains the English expression and gives one or two other ways to say it.
 - If the corrected message is correct but a native speaker would phrase it more naturally, "natural_text" is one rewritten version of the whole message and "natural_en" one sentence on what makes it more natural. If it already reads naturally, both are "".
-- ${also === '' ? 'Every "also" and "natural_also" is "".' : `Every "also" says the same as its "en" in natural ${also}, and "natural_also" the same as "natural_en"; "" where the English one is "".`}
+- "another" is optional: one other way to say part of the corrected message with the same meaning and the same tone, in English a native speaker would really use. Give it only when it teaches an expression or a pattern the writer may not know yet; a shorter or more casual form of the same words ("Thank you" to "Thanks"), a contraction or a plain one-word synonym teaches nothing. When there is none, or in doubt, "another_before", "another_after" and "another_en" are all "". Prefer a small one: "another_before" is a word or phrase exactly as it stands in the corrected message and "another_after" what could stand in its place, such as a phrasal verb or a common idiom for a single word ("investigate" to "look into", "remove" to "get rid of"). When the better lesson is how a sentence is built (a statement as a question, active as passive, the thing as the subject in place of "I"), "another_before" is that one sentence as it stands and "another_after" the sentence built the other way, never more than about 25 words. Never the whole of a longer message.
+- "another" is not a correction and not the same change as "natural_text": the corrected message is already right as it is. Code, commands, file paths, identifiers and names stay as written.
+- Use <context> only to understand what the message refers to, so that "another_after" means the same. Never correct, quote or answer the context.
+- "another_en" says in one short sentence what is different, naming the phrasal verb or the pattern.
+- ${also === '' ? 'Every "also", "natural_also" and "another_also" is "".' : `Every "also" says the same as its "en" in natural ${also}, "natural_also" the same as "natural_en" and "another_also" the same as "another_en"; "" where the English one is "".`}
 
 Be encouraging and brief. Plain text only, no markdown.`
 
 export const EXPLAIN_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['notes', 'natural_text', 'natural_en', 'natural_also'],
+  required: [
+    'notes',
+    'natural_text',
+    'natural_en',
+    'natural_also',
+    'another_before',
+    'another_after',
+    'another_en',
+    'another_also',
+  ],
   properties: {
     notes: {
       type: 'array',
@@ -93,6 +106,10 @@ export const EXPLAIN_SCHEMA = {
     natural_text: { type: 'string' },
     natural_en: { type: 'string' },
     natural_also: { type: 'string' },
+    another_before: { type: 'string' },
+    another_after: { type: 'string' },
+    another_en: { type: 'string' },
+    another_also: { type: 'string' },
   },
 }
 
@@ -187,6 +204,8 @@ export const parseNotes = (reply, size, also) => {
   }
 
   const natural = text(data.natural_text)
+  const before = text(data.another_before)
+  const after = text(data.another_after)
 
   return {
     notes,
@@ -197,6 +216,16 @@ export const parseNotes = (reply, size, also) => {
             text: natural,
             en: text(data.natural_en),
             also: second(data.natural_also),
+          },
+    // Without both sides, or with the same on both, there is nothing to learn.
+    another:
+      before === '' || after === '' || before === after
+        ? null
+        : {
+            before,
+            after,
+            en: text(data.another_en),
+            also: second(data.another_also),
           },
   }
 }
@@ -239,8 +268,9 @@ const applied = (text, items) => {
 const tail = (words, size) =>
   words.length > size ? `...${words.slice(-size)}` : words
 
-// The last thing each side said, for the check to judge word choice by.
-const contextOf = rows => {
+// The last thing each side said: the check judges word choice by it, and the
+// explanation reads it to say the message another way without changing it.
+export const contextOf = rows => {
   const said = role =>
     [...rows].reverse().find(row => row.role === role && row.text.trim() !== '')
       ?.text ?? ''
@@ -258,7 +288,7 @@ export const checkPrompt = (text, rows) =>
 const changesOf = review =>
   `<original>\n${review.original}\n</original>\n<corrected>\n${review.corrected}\n</corrected>\n<changes>\n${JSON.stringify(review.items)}\n</changes>`
 
-export const explainPrompt = changesOf
+export const explainPrompt = review => `${review.context}${changesOf(review)}`
 
 export const followUpPrompt = (review, turns, question) => {
   const history = turns
@@ -266,7 +296,7 @@ export const followUpPrompt = (review, turns, question) => {
     .map(turn => `Q: ${turn.q}\nA: ${turn.a}`)
     .join('\n\n')
 
-  return `${changesOf(review)}\n<explanation>\n${JSON.stringify({ notes: review.notes, natural: review.natural })}\n</explanation>\n<earlier>\n${history}\n</earlier>\n<question>\n${question}\n</question>`
+  return `${changesOf(review)}\n<explanation>\n${JSON.stringify({ notes: review.notes, natural: review.natural, another: review.another })}\n</explanation>\n<earlier>\n${history}\n</earlier>\n<question>\n${question}\n</question>`
 }
 
 // What a check found, as it is shown and explained; null when there is nothing to show.
@@ -294,8 +324,10 @@ export const reviewOf = ({ id, text, source, checked, isLate }) => {
       isCloseTo(text, corrected),
     isLate,
     items: checked.items,
+    context: checked.context ?? '',
     notes: null,
     natural: null,
+    another: null,
     status: 'explaining',
     waitMs: checked.waitMs,
   }

@@ -12,6 +12,7 @@ import {
   FOLLOW_UP_RULES,
   TITLE,
   checkPrompt,
+  contextOf,
   explainPrompt,
   explainRules,
   followUpPrompt,
@@ -26,7 +27,14 @@ import {
   reviewOf,
 } from '../core/coach.mjs'
 import type { Checked, Row } from '../core/coach.mjs'
-import type { ChatTurn, Natural, Note, Review, Stats } from '../types'
+import type {
+  Another,
+  ChatTurn,
+  Natural,
+  Note,
+  Review,
+  Stats,
+} from '../types'
 
 const PANE = 'english-coach'
 
@@ -94,7 +102,7 @@ const NOTICED_KEY = 'inactiveNoticed'
 // null until the person switches it in this session: the setting decides.
 const enabled = atom({ plugin: 'english-coach', key: 'enabled' } as const, null)
 const last = atom({ plugin: 'english-coach', key: 'last' } as const, null, {
-  shape: 'review-4',
+  shape: 'review-6',
 })
 const chat = atom({ plugin: 'english-coach', key: 'chat' } as const, [], {
   shape: 'chat-1',
@@ -155,7 +163,8 @@ const check = async (
   text: string,
 ): Promise<{ checked: Checked | null; late?: Promise<Checked | null> }> => {
   const startedAt = await $.clock.now()
-  const prompt = checkPrompt(text, await rowsBefore($))
+  const rows = await rowsBefore($)
+  const prompt = checkPrompt(text, rows)
   let isLate = false
 
   const whole = (async (): Promise<Checked | null> => {
@@ -185,7 +194,9 @@ const check = async (
       text.length,
     )
 
-    return parsed === null ? null : { ...parsed, waitMs }
+    return parsed === null
+      ? null
+      : { ...parsed, waitMs, context: contextOf(rows) }
   })()
 
   const limit = new Promise<'limit'>(resolve => {
@@ -214,7 +225,11 @@ const record = async ($: Engine, review: Review) => {
 }
 
 const explain = async ($: Engine, review: Review) => {
-  let found: { notes: Note[]; natural: Natural | null } | null = null
+  let found: {
+    notes: Note[]
+    natural: Natural | null
+    another: Another | null
+  } | null = null
 
   try {
     const reply = await $.model.complete({
@@ -243,6 +258,7 @@ const explain = async ($: Engine, review: Review) => {
             ...now,
             notes: found.notes,
             natural: found.natural,
+            another: found.another,
             status: 'done' as const,
           },
   )
@@ -640,6 +656,19 @@ export const register: Register = (on, options) => {
               {shown.natural.en !== '' && row('', 'text', shown.natural.en)}
               {shown.natural.also !== '' &&
                 row('', 'text', shown.natural.also, { dimColor: true })}
+            </Box>
+          )}
+          {shown.another !== null && (
+            <Box flexDirection="column">
+              {heading('ANOTHER WAY')}
+              {row(' ·', 'text', shown.another.before, { dimColor: true })}
+              {row(' ↔', 'suggestion', shown.another.after, {
+                color: 'suggestion',
+                bold: true,
+              })}
+              {shown.another.en !== '' && row('', 'text', shown.another.en)}
+              {shown.another.also !== '' &&
+                row('', 'text', shown.another.also, { dimColor: true })}
             </Box>
           )}
           {turns.length > 0 && (

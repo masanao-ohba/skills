@@ -5,6 +5,7 @@ import {
   CHECK_RULES,
   COMMAND,
   CONTEXT_ROWS,
+  contextOf,
   EXPLAIN_TIMEOUT_MS,
   FOLLOW_UP_RULES,
   TITLE,
@@ -74,6 +75,15 @@ const shown = review =>
             `★ More natural: **${plain(review.natural.text)}**`,
             ...(review.natural.en === '' ? [] : [plain(review.natural.en)]),
             ...(review.natural.also === '' ? [] : [plain(review.natural.also)]),
+          ].join('\n'),
+        ]),
+    ...(review.another === null
+      ? []
+      : [
+          [
+            `↔ Another way: ${plain(review.another.before)} → **${plain(review.another.after)}**`,
+            ...(review.another.en === '' ? [] : [plain(review.another.en)]),
+            ...(review.another.also === '' ? [] : [plain(review.another.also)]),
           ].join('\n'),
         ]),
     ...(review.status === 'failed'
@@ -146,14 +156,15 @@ export const createCoach = ({ settings, complete, events, say, log, path, now = 
     const whole = (async () => {
       let parsed = null
       let reason = 'the answer was not in the form asked for'
+      let before = []
 
       try {
-        const { rows } = conversationIn(await events())
+        before = conversationIn(await events()).rows.slice(-CONTEXT_ROWS)
         parsed = parse(
           await complete({
             model: checkModel,
             system: CHECK_RULES,
-            prompt: checkPrompt(text, rows.slice(-CONTEXT_ROWS)),
+            prompt: checkPrompt(text, before),
             // The prompt waits for this call.
             effort: 'low',
             timeoutMs: CHECK_HARD_LIMIT_MS,
@@ -168,7 +179,7 @@ export const createCoach = ({ settings, complete, events, say, log, path, now = 
         () => undefined,
       )
 
-      return parsed === null ? null : { ...parsed, waitMs }
+      return parsed === null ? null : { ...parsed, waitMs, context: contextOf(before) }
     })()
 
     let timer

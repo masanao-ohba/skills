@@ -20,6 +20,15 @@ export type Note = { en: string; also: string }
 /** A more natural way to say the whole message, when there is one. */
 export type Natural = { text: string; en: string; also: string }
 
+/**
+ * Another way to say part of the message with the same meaning, when there
+ * is one worth learning: `before` is a phrase or one sentence of the corrected
+ * message, `after` what could stand in its place (a phrasal verb for a single
+ * word, or the sentence built differently). `en` says what is different,
+ * `also` the same in the second language. Shown only, never applied.
+ */
+export type Another = { before: string; after: string; en: string; also: string }
+
 /** The last checked prompt that had something to show. */
 export type Review = {
   id: number
@@ -31,8 +40,11 @@ export type Review = {
   /** The check outlasted the wait: the prompt went as typed. */
   isLate: boolean
   items: Item[]
+  /** What was said just before the prompt, as the check read it; '' for none. */
+  context: string
   notes: Note[] | null
   natural: Natural | null
+  another: Another | null
   status: 'explaining' | 'done' | 'failed'
   waitMs: number
 }

@@ -127,7 +127,7 @@ const TYPED = 'the test are fail since yesterday'
 const FIXED = 'the tests have been failing since yesterday'
 const item = (before, after, kind = 'error') => ({ before, after, kind, category: 'agreement' })
 const CHECKED = { corrected: FIXED, items: [item('test are fail', 'tests have been failing')] }
-const NOTES = { notes: [{ en: 'Plural.', also: '複数形。' }], natural_text: '', natural_en: '', natural_also: '' }
+const NOTES = { notes: [{ en: 'Plural.', also: '複数形。' }], natural_text: '', natural_en: '', natural_also: '', another_before: '', another_after: '', another_en: '', another_also: '' }
 
 test('english: a prompt with a mistake is replaced, shown, explained and recorded', async () => {
   const { coach, asked, said, logged } = run(english, { replies: [CHECKED, NOTES], events: TALK })
@@ -141,6 +141,22 @@ test('english: a prompt with a mistake is replaced, shown, explained and recorde
   assert.equal(logged[0].sent, 'corrected')
   assert.match(asked[0].prompt, /<assistant_before>\nWhich file\?/)
   assert.equal(asked[0].effort, 'low')
+})
+
+test('english: a more natural version and another way are asked for with the conversation before, and shown apart', async () => {
+  const both = { ...NOTES, natural_text: 'The tests have failed since yesterday.', another_before: 'failing', another_after: 'falling over', another_en: 'Uses "fall over".' }
+  const { coach, asked, said } = run(english, { replies: [CHECKED, both], events: TALK })
+  await coach.onPrompt(TYPED)
+  await settled()
+  assert.match(asked[1].system, /phrasal verb/)
+  assert.match(asked[1].prompt, /<assistant_before>\nWhich file\?/)
+  assert.match(said[1], /★ More natural: \*\*The tests have failed since yesterday\.\*\*/)
+  assert.match(said[1], /↔ Another way: failing → \*\*falling over\*\*\nUses "fall over"\./)
+
+  const none = run(english, { replies: [CHECKED, NOTES], events: TALK })
+  await none.coach.onPrompt(TYPED)
+  await settled()
+  assert.doesNotMatch(none.said[1], /Another way|More natural/)
 })
 
 test('english: correct English, a failed check and a rewrite go as typed', async () => {

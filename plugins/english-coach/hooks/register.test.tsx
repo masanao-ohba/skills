@@ -139,8 +139,12 @@ test('an English prompt with errors enters corrected, the original beside it', O
             { en: 'Yesterday is past.', also: '昨日なので過去形です。' },
           ],
           natural_text: '',
-          natural_en: '',
-          natural_also: '',
+  natural_en: '',
+  natural_also: '',
+  another_before: '',
+  another_after: '',
+          another_en: '',
+          another_also: '',
         }),
   )
 
@@ -262,6 +266,10 @@ const NOTES = JSON.stringify({
   natural_text: '',
   natural_en: '',
   natural_also: '',
+  another_before: '',
+  another_after: '',
+  another_en: '',
+  another_also: '',
 })
 
 test('the check reads what was said just before the prompt', ON, async ($, on) => {
@@ -279,6 +287,61 @@ test('the check reads what was said just before the prompt', ON, async ($, on) =
   expect(prompts[0]).toContain('<context>')
   expect(prompts[0]).toContain('click the pane to interact')
   expect(prompts[0]).toContain(ONE_ERROR_TEXT)
+})
+
+test('a more natural version and another way are asked for with the conversation before, and shown apart', ON, async ($, on) => {
+  const { prompts, systems, clock } = engine(on, model =>
+    model === 'haiku'
+      ? ONE_ERROR
+      : JSON.stringify({
+          notes: [{ en: 'An article is needed.', also: '' }],
+          natural_text: 'Please fix the bug in this file right away.',
+          natural_en: '"Right away" sounds more natural here.',
+          natural_also: '',
+          another_before: 'fix',
+          another_after: 'sort out',
+          another_en: 'The phrasal verb "sort out" for "fix".',
+          another_also: '',
+        }),
+  )
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.prompt.submit({
+    text: ONE_ERROR_TEXT,
+    origin: { kind: 'composer' },
+    wait: false,
+  })
+  await clock.settle()
+
+  expect(systems[1]).toContain('phrasal verb')
+  expect(prompts[1]).toContain('<context>')
+  expect(prompts[1]).toContain('click the pane to interact')
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /MORE NATURAL/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /right away\./ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^ANOTHER WAY$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^sort out$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /The phrasal verb/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('with no other way given, the pane has no such section', ON, async ($, on) => {
+  const { clock } = engine(on, model => (model === 'haiku' ? ONE_ERROR : NOTES))
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.prompt.submit({
+    text: ONE_ERROR_TEXT,
+    origin: { kind: 'composer' },
+    wait: false,
+  })
+  await clock.settle()
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Text', text: /An article is needed/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /ANOTHER WAY/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /MORE NATURAL/ })).toBeUndefined()
+  await ui.unmount()
 })
 
 test('a check past the wait limit sends the prompt as typed and still reaches the pane', ON, async ($, on) => {

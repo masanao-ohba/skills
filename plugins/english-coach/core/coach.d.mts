@@ -1,10 +1,25 @@
-import type { ChatTurn, Item, Natural, Note, Review } from '../types'
+import type {
+  Another,
+  ChatTurn,
+  Item,
+  Natural,
+  Note,
+  Review,
+} from '../types'
 
 /** One message of the conversation, as every agent's adapter hands it over. */
 export type Row = { role: 'user' | 'assistant'; text: string }
 
-/** What the check answered, and how long the prompt waited for it. */
-export type Checked = { corrected: string; items: Item[]; waitMs: number }
+/**
+ * What the check answered, how long the prompt waited for it, and the
+ * conversation just before the prompt as the check read it (`contextOf`).
+ */
+export type Checked = {
+  corrected: string
+  items: Item[]
+  waitMs: number
+  context: string
+}
 
 export const TITLE: string
 export const COMMAND: 'english-coach'
@@ -26,7 +41,12 @@ export const parseNotes: (
   reply: string,
   size: number,
   also: string,
-) => { notes: Note[]; natural: Natural | null } | null
+) => {
+  notes: Note[]
+  natural: Natural | null
+  another: Another | null
+} | null
+export const contextOf: (rows: Row[]) => string
 export const checkPrompt: (text: string, rows: Row[]) => string
 export const explainPrompt: (review: Review) => string
 export const followUpPrompt: (

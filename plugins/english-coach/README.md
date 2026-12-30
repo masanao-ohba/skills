@@ -7,7 +7,8 @@
 Turns the English prompts you send to Claude Code or GitHub Copilot CLI into English practice. Before
 a prompt is sent, the coach fixes its grammar and word-level mistakes, sends the corrected text to the
 agent, and explains each correction: in a pane beside the conversation under Claude Code, in the
-conversation under Copilot CLI. You can ask it follow-up questions.
+conversation under Copilot CLI. With the corrections it may show a more natural version and another
+way to say part of it, and you can ask it follow-up questions.
 
 It is for anyone who writes to a coding agent in English as a second language. Explanations are in
 simple English, and can be given in your own language as well.
@@ -18,7 +19,8 @@ simple English, and can be given in your own language as well.
 > - **It costs usage and a little time.** Every English prompt you send waits for one model call
 >   (`haiku`) before it goes out: a few seconds, 8 at most. That call reads your prompt and the
 >   end of what you and the agent said just before it. When it finds something, a second call
->   (`sonnet`; `auto` under Copilot CLI) writes the explanation while the agent is already working.
+>   (`sonnet`; `auto` under Copilot CLI) writes the explanation while the agent is already working,
+>   from the same prompt and the same end of the conversation.
 >   Each follow-up question is one more such call. All of these count against your Claude usage or
 >   your Copilot AI credits.
 > - **It changes what you send.** When it finds a mistake, the corrected text takes the place of
@@ -115,7 +117,7 @@ be told from English without a model call: it is checked, and sent as written.
 | --- | --- | --- | --- |
 | Error: a real grammar or usage mistake | `the test are fail` | Yes | Yes |
 | Slip: a typo, or a word speech recognition misheard | `teh`, `write` for `right` | Yes | No |
-| Correct but stiff or wordy | `make it more quick` | No | No; a more natural version is suggested when the pane is open |
+| Correct but stiff or wordy | `make it more quick` | No | No; a more natural version is suggested beside the corrections of the same prompt |
 | Informal English, slang, regional spelling | `gonna`, `colour` | No | No |
 
 A word that is grammatical but is not the word you meant (`interpret` for `interact`) is fixed
@@ -137,12 +139,29 @@ Sent corrected (checked in 3.8 s)
 MORE NATURAL
  ★   After testing it in this session, I'd like to keep evaluating it ...
 
+ANOTHER WAY
+ ·   keep evaluating
+ ↔   carry on evaluating
+     The phrasal verb "carry on" for "keep".
+
 ASK THE COACH
 >  Why is that wrong?
 ```
 
 Every correction is listed and explained. With `Explain also in` set, each explanation is
-followed by the same explanation in that language. In the terminal the reply field stays at the foot of the
+followed by the same explanation in that language.
+
+Two sections may follow the corrections, each only when there is something to say:
+
+- `MORE NATURAL`: the whole prompt as a native speaker would put it, when the corrected text is
+  right but reads stiff.
+- `ANOTHER WAY`: one other way to say a part of the prompt with the same meaning. Usually it is a
+  phrase and what could stand in its place, such as a phrasal verb for a single word; sometimes
+  one sentence built differently (a question for a statement, another subject). One line under it
+  says what is different.
+
+Both are written with the end of the conversation before the prompt in view, neither is sent to
+the agent, and both come with a correction: a prompt in which nothing was found gets neither. In the terminal the reply field stays at the foot of the
 pane and the rest scrolls; in the desktop app and VS Code the whole pane scrolls.
 
 To ask a question about the last correction, do one of these:
